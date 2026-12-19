@@ -1,5 +1,6 @@
 package com.donow.gateway.filter;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
@@ -45,6 +46,7 @@ public class AuthRateLimitFilter implements GlobalFilter, Ordered {
     private final Clock clock;
     private final ConcurrentHashMap<String, WindowCounter> buckets = new ConcurrentHashMap<>();
 
+    @Autowired
     public AuthRateLimitFilter(
             @Value("${rate-limit.auth.enabled:true}") boolean enabled,
             @Value("${rate-limit.auth.max-requests:20}") int maxRequests,
