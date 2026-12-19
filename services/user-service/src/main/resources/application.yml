@@ -12,10 +12,22 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: none
+      ddl-auto: update
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
+
+app:
+  internal:
+    service-key: "${INTERNAL_SERVICE_KEY:local-dev-internal-key-change-me-32chars}"
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+  paths-to-exclude:
+    - /internal/**
 
 management:
   endpoints:

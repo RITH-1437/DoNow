@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DoNow — Developer Console</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f6f7fb;
+        --surface: #ffffff;
+        --ink: #0f172a;
+        --muted: #64748b;
+        --line: #e2e8f0;
+        --brand: #4f46e5;
+        --brand-soft: #eef2ff;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(circle at 8% 4%, rgba(79, 70, 229, 0.1), transparent 40%),
+          radial-gradient(circle at 92% 90%, rgba(124, 58, 237, 0.08), transparent 42%),
+          var(--bg);
+        color: var(--ink);
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        line-height: 1.5;
+      }
+
+      main {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 48px 22px 64px;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 30px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .mark {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border-radius: 13px;
+        background: linear-gradient(145deg, #4f46e5, #7c3aed);
+        color: #ffffff;
+        font-size: 1.2rem;
+        font-weight: 800;
+        box-shadow: 0 12px 24px -14px rgba(79, 70, 229, 0.9);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.45rem, 2.6vw, 1.9rem);
+        letter-spacing: -0.03em;
+      }
+
+      .subtitle {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      .pill {
+        padding: 7px 12px;
+        border: 1px solid #c7d2fe;
+        border-radius: 999px;
+        background: var(--brand-soft);
+        color: #4338ca;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+
+      h2 {
+        margin: 32px 0 12px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 14px;
+      }
+
+      a.card {
+        display: block;
+        padding: 18px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--surface);
+        color: inherit;
+        text-decoration: none;
+        transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      a.card:hover {
+        border-color: #a5b4fc;
+        transform: translateY(-2px);
+        box-shadow: 0 18px 32px -26px rgba(15, 23, 42, 0.5);
+      }
+
+      .card strong {
+        display: block;
+        font-size: 0.95rem;
+      }
+
+      .card span {
+        display: block;
+        margin-top: 5px;
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+
+      .port {
+        display: inline-block;
+        margin-top: 10px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.72rem;
+        color: #4338ca;
+      }
+
+      .health {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 4px;
+      }
+
+      .health a {
+        padding: 7px 11px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--surface);
+        color: #334155;
+        font-size: 0.76rem;
+        text-decoration: none;
+      }
+
+      .health a:hover {
+        border-color: #a5b4fc;
+        color: #4338ca;
+      }
+
+      .note {
+        margin-top: 34px;
+        padding: 16px 18px;
+        border: 1px dashed #c7d2fe;
+        border-radius: 14px;
+        background: rgba(238, 242, 255, 0.6);
+        font-size: 0.83rem;
+        color: #3730a3;
+      }
+
+      .note strong {
+        color: #312e81;
+      }
+
+      footer {
+        margin-top: 34px;
+        font-size: 0.75rem;
+        color: #94a3b8;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <span class="mark">D</span>
+          <div>
+            <h1>DoNow Developer Console</h1>
+            <p class="subtitle">API documentation, health checks and local entry points.</p>
+          </div>
+        </div>
+        <span class="pill">PLAIN docker compose up -d</span>
+      </header>
+
+      <h2>Aggregated API docs</h2>
+      <div class="grid">
+        <a class="card" href="http://localhost:1437/swagger-ui.html">
+          <strong>Gateway Swagger UI</strong>
+          <span>All five services in one dropdown. Use Authorize with a bearer JWT.</span>
+          <span class="port">localhost:1437</span>
+        </a>
+      </div>
+
+      <h2>Service API docs</h2>
+      <div class="grid">
+        <a class="card" href="http://localhost:1438/swagger-ui.html">
+          <strong>Auth Service</strong>
+          <span>Register, login, refresh, logout, change password.</span>
+          <span class="port">localhost:1438</span>
+        </a>
+        <a class="card" href="http://localhost:1439/swagger-ui.html">
+          <strong>User Service</strong>
+          <span>Profiles, public summaries and search.</span>
+          <span class="port">localhost:1439</span>
+        </a>
+        <a class="card" href="http://localhost:1440/swagger-ui.html">
+          <strong>Project Service</strong>
+          <span>Projects and membership management.</span>
+          <span class="port">localhost:1440</span>
+        </a>
+        <a class="card" href="http://localhost:1441/swagger-ui.html">
+          <strong>Task Service</strong>
+          <span>Tasks, statuses, priorities and assignments.</span>
+          <span class="port">localhost:1441</span>
+        </a>
+        <a class="card" href="http://localhost:1442/swagger-ui.html">
+          <strong>Notification Service</strong>
+          <span>Notifications and unread counts.</span>
+          <span class="port">localhost:1442</span>
+        </a>
+      </div>
+
+      <h2>Health checks</h2>
+      <div class="health">
+        <a href="http://localhost:1437/actuator/health">Gateway · 1437</a>
+        <a href="http://localhost:1438/actuator/health">Auth · 1438</a>
+        <a href="http://localhost:1439/actuator/health">Users · 1439</a>
+        <a href="http://localhost:1440/actuator/health">Projects · 1440</a>
+        <a href="http://localhost:1441/actuator/health">Tasks · 1441</a>
+        <a href="http://localhost:1442/actuator/health">Notifications · 1442</a>
+      </div>
+
+      <h2>Web app</h2>
+      <div class="grid">
+        <a class="card" href="http://localhost:5173">
+          <strong>DoNow Frontend</strong>
+          <span>Vue 3 app with auth, profile, dashboard and change-password UI.</span>
+          <span class="port">localhost:5173</span>
+        </a>
+      </div>
+
+      <p class="note">
+        <strong>Try protected endpoints through the gateway:</strong> open the Gateway Swagger UI, select a
+        service in the top-right dropdown, click <em>Authorize</em>, and paste an access token from
+        <code>POST /api/auth/login</code>. Internal <code>/internal/**</code> routes are intentionally blocked
+        with <code>403</code>.
+      </p>
+
+      <footer>DoNow · Slice 2 · API docs served by springdoc-openapi</footer>
+    </main>
+  </body>
+</html>

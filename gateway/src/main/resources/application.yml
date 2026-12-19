@@ -9,6 +9,36 @@ spring:
       default-filters:
         - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
       routes:
+        - id: docs-auth
+          uri: ${AUTH_SERVICE_URL:http://localhost:1438}
+          predicates:
+            - Path=/v3/api-docs/auth
+          filters:
+            - RewritePath=/v3/api-docs/auth,/v3/api-docs
+        - id: docs-users
+          uri: ${USER_SERVICE_URL:http://localhost:1439}
+          predicates:
+            - Path=/v3/api-docs/users
+          filters:
+            - RewritePath=/v3/api-docs/users,/v3/api-docs
+        - id: docs-projects
+          uri: ${PROJECT_SERVICE_URL:http://localhost:1440}
+          predicates:
+            - Path=/v3/api-docs/projects
+          filters:
+            - RewritePath=/v3/api-docs/projects,/v3/api-docs
+        - id: docs-tasks
+          uri: ${TASK_SERVICE_URL:http://localhost:1441}
+          predicates:
+            - Path=/v3/api-docs/tasks
+          filters:
+            - RewritePath=/v3/api-docs/tasks,/v3/api-docs
+        - id: docs-notifications
+          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:1442}
+          predicates:
+            - Path=/v3/api-docs/notifications
+          filters:
+            - RewritePath=/v3/api-docs/notifications,/v3/api-docs
         - id: auth-service
           uri: ${AUTH_SERVICE_URL:http://localhost:1438}
           predicates:
@@ -46,6 +76,28 @@ spring:
               - Authorization
             allowCredentials: true
             maxAge: 3600
+
+jwt:
+  secret: "${JWT_SECRET:local-dev-secret-change-me-please-min-32-chars}"
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
+    urls-primary-name: Auth Service
+    urls:
+      - name: Auth Service
+        url: /v3/api-docs/auth
+      - name: User Service
+        url: /v3/api-docs/users
+      - name: Project Service
+        url: /v3/api-docs/projects
+      - name: Task Service
+        url: /v3/api-docs/tasks
+      - name: Notification Service
+        url: /v3/api-docs/notifications
 
 management:
   endpoints:

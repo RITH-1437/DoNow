@@ -17,6 +17,14 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
 
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+  paths-to-exclude:
+    - /internal/**
+
 management:
   endpoints:
     web:
