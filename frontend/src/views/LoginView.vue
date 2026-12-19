@@ -5,6 +5,7 @@ import { Loader2, LogIn } from '@lucide/vue'
 
 import ErrorBanner from '@/components/ErrorBanner.vue'
 import PasswordField from '@/components/PasswordField.vue'
+import GoogleSignInButton from '@/components/auth/GoogleSignInButton.vue'
 import { useAuthStore } from '@/stores/auth'
 import type { ApiError } from '@/types/api'
 import { EMAIL_PATTERN, fieldErrorsToRecord, toApiError } from '@/utils/errors'
@@ -17,6 +18,7 @@ const form = reactive({ email: '', password: '' })
 const fieldErrors = ref<Record<string, string>>({})
 const error = ref<string | null>(null)
 const submitting = ref(false)
+const googleSubmitting = ref(false)
 
 function validate(): boolean {
   const errors: Record<string, string> = {}
@@ -58,10 +60,35 @@ async function submit(): Promise<void> {
     submitting.value = false
   }
 }
+
+async function onGoogleCredential(idToken: string): Promise<void> {
+  if (googleSubmitting.value || submitting.value) {
+    return
+  }
+  error.value = null
+  fieldErrors.value = {}
+  googleSubmitting.value = true
+  try {
+    await auth.loginWithGoogle(idToken)
+    await router.replace(safeRedirect())
+  } catch (caught) {
+    error.value = toApiError(caught).message
+  } finally {
+    googleSubmitting.value = false
+  }
+}
+
+function onGoogleError(message: string): void {
+  error.value = message
+}
 </script>
 
 <template>
   <div class="auth-form">
+    <div class="form-badge" aria-hidden="true">
+      <LogIn :size="21" />
+    </div>
+
     <header class="form-head">
       <p class="eyebrow">Welcome back</p>
       <h2 class="form-title">Sign in to DoNow</h2>
@@ -95,12 +122,22 @@ async function submit(): Promise<void> {
         :error="fieldErrors.password"
       />
 
-      <button class="btn btn-primary btn-block" type="submit" :disabled="submitting">
+      <button class="btn btn-primary btn-block" type="submit" :disabled="submitting || googleSubmitting">
         <Loader2 v-if="submitting" :size="18" class="spin" />
         <LogIn v-else :size="18" />
         {{ submitting ? 'Signing in…' : 'Sign in' }}
       </button>
     </form>
+
+    <div class="auth-divider" role="separator">or continue with</div>
+
+    <GoogleSignInButton
+      text="signin_with"
+      :loading="googleSubmitting"
+      :disabled="submitting"
+      @credential="onGoogleCredential"
+      @error="onGoogleError"
+    />
 
     <p class="form-footer">
       New to DoNow?

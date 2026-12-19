@@ -60,9 +60,21 @@ public class ApiExceptionHandler {
     }
 
     @ExceptionHandler({InvalidCredentialsException.class, InvalidRefreshTokenException.class,
-            InvalidCurrentPasswordException.class})
+            InvalidCurrentPasswordException.class, GoogleAuthenticationException.class})
     public ResponseEntity<ApiErrorResponse> onUnauthorized(RuntimeException ex, HttpServletRequest request) {
         return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(AccountDisabledException.class)
+    public ResponseEntity<ApiErrorResponse> onAccountDisabled(AccountDisabledException ex,
+                                                              HttpServletRequest request) {
+        return build(HttpStatus.FORBIDDEN, ex.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(GoogleSignInUnavailableException.class)
+    public ResponseEntity<ApiErrorResponse> onGoogleUnavailable(GoogleSignInUnavailableException ex,
+                                                                HttpServletRequest request) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request, null);
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

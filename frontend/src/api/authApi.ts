@@ -3,6 +3,7 @@ import type {
   AuthAccount,
   AuthResponse,
   ChangePasswordRequest,
+  GoogleLoginRequest,
   LoginRequest,
   RegisterRequest,
   TokenPair,
@@ -15,6 +16,12 @@ export const authApi = {
 
   login(payload: LoginRequest): Promise<AuthResponse> {
     return http.post<AuthResponse>('/auth/login', payload).then((response) => response.data)
+  },
+
+  /** Exchanges a Google Identity Services ID token for a DoNow session (same shape as login). */
+  loginWithGoogle(idToken: string): Promise<AuthResponse> {
+    const payload: GoogleLoginRequest = { idToken }
+    return http.post<AuthResponse>('/auth/google', payload).then((response) => response.data)
   },
 
   refresh(refreshToken: string): Promise<TokenPair> {

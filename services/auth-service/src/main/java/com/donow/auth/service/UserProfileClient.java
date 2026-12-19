@@ -34,12 +34,16 @@ public class UserProfileClient {
     }
 
     public void createProfile(UUID userId, String email, String displayName) {
+        createProfile(userId, email, displayName, null);
+    }
+
+    public void createProfile(UUID userId, String email, String displayName, String avatarUrl) {
         try {
             restClient.post()
                     .uri("/internal/users")
                     .header("X-Internal-Service-Key", internalServiceKey)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new CreateUserProfileRequest(userId, email, displayName, "USER"))
+                    .body(new CreateUserProfileRequest(userId, email, displayName, "USER", avatarUrl))
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientException ex) {

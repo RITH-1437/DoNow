@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import { authApi } from '@/api/authApi'
+import { usePreviewStore } from '@/stores/preview'
 import { useUserStore } from '@/stores/user'
 import type { AuthAccount, AuthResponse, AuthUser, TokenPair } from '@/types/api'
 import { clearTokens, getRefreshToken, setTokens } from '@/utils/tokens'
@@ -30,6 +31,7 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
     account.value = null
     useUserStore().reset()
+    usePreviewStore().reset()
   }
 
   async function init(): Promise<void> {
@@ -62,6 +64,15 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function login(email: string, password: string): Promise<AuthResponse> {
     const response = await authApi.login({ email, password })
+    return startSession(response)
+  }
+
+  async function loginWithGoogle(idToken: string): Promise<AuthResponse> {
+    const response = await authApi.loginWithGoogle(idToken)
+    return startSession(response)
+  }
+
+  function startSession(response: AuthResponse): AuthResponse {
     applyTokens(response)
     user.value = response.user
     account.value = null
@@ -105,6 +116,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     init,
     login,
+    loginWithGoogle,
     register,
     logout,
     changePassword,

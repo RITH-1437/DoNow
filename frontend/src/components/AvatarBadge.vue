@@ -6,8 +6,9 @@ const props = withDefaults(
     name?: string | null
     src?: string | null
     size?: 'sm' | 'md' | 'lg'
+    color?: string | null
   }>(),
-  { name: 'DoNow User', src: null, size: 'md' },
+  { name: 'DoNow User', src: null, size: 'md', color: null },
 )
 
 const imageFailed = ref(false)
@@ -32,10 +33,21 @@ const initials = computed(() => {
 })
 
 const showImage = computed(() => Boolean(props.src) && !imageFailed.value)
+
+const colorStyle = computed(() => {
+  if (!props.color) {
+    return undefined
+  }
+  return {
+    background: `${props.color}1f`,
+    color: props.color,
+    borderColor: `${props.color}40`,
+  }
+})
 </script>
 
 <template>
-  <span class="avatar" :class="`avatar-${size}`">
+  <span class="avatar" :class="`avatar-${size}`" :style="colorStyle">
     <img
       v-if="showImage"
       :src="src ?? ''"
@@ -50,14 +62,14 @@ const showImage = computed(() => Boolean(props.src) && !imageFailed.value)
 .avatar {
   display: inline-grid;
   place-items: center;
-  overflow: hidden;
   flex: none;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--lime) 26%, var(--line));
   border-radius: 50%;
-  background: var(--brand-soft);
-  color: var(--brand-strong);
-  font-weight: 700;
+  background: var(--lime-tint);
+  color: var(--lime-deep);
+  font-weight: 750;
   letter-spacing: 0.02em;
-  border: 1px solid rgba(79, 70, 229, 0.16);
 }
 
 .avatar img {
@@ -67,20 +79,20 @@ const showImage = computed(() => Boolean(props.src) && !imageFailed.value)
 }
 
 .avatar-sm {
-  width: 34px;
-  height: 34px;
-  font-size: 0.72rem;
+  width: 32px;
+  height: 32px;
+  font-size: 0.68rem;
 }
 
 .avatar-md {
-  width: 44px;
-  height: 44px;
-  font-size: 0.85rem;
+  width: 42px;
+  height: 42px;
+  font-size: 0.8rem;
 }
 
 .avatar-lg {
   width: 88px;
   height: 88px;
-  font-size: 1.6rem;
+  font-size: 1.55rem;
 }
 </style>

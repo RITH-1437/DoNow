@@ -27,6 +27,11 @@ app:
   user-service:
     url: "${USER_SERVICE_URL:http://localhost:1439}"
 
+# Google Identity Services (ID token flow). Only the public client ID is needed - no client secret.
+# Blank = POST /api/auth/google answers 503; email/password auth keeps working.
+google:
+  client-id: "${GOOGLE_CLIENT_ID:}"
+
 springdoc:
   api-docs:
     path: /v3/api-docs

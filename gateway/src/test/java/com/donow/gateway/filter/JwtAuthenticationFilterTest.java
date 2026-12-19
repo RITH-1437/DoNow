@@ -37,7 +37,7 @@ class JwtAuthenticationFilterTest {
                 MockServerHttpRequest.get("/api/tasks")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken(userId))
                         .header("X-User-Id", UUID.randomUUID().toString())
-                        .header("X-User-Role", "ADMIN")
+                        .header("X-User-Role", "SPOOFED")
                         .header("X-Internal-Service-Key", "spoofed-key")
                         .build());
 
@@ -109,6 +109,29 @@ class JwtAuthenticationFilterTest {
 
         assertThat(forwarded.get()).isNotNull();
         assertThat(forwarded.get().getRequest().getHeaders().containsKey("X-User-Id")).isFalse();
+    }
+
+    @Test
+    void allowsGoogleSignInPostWithoutToken() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/auth/google").build());
+        AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
+
+        filter.filter(exchange, capture(forwarded)).block();
+
+        assertThat(forwarded.get()).isNotNull();
+    }
+
+    @Test
+    void googleSignInIsPublicForPostOnly() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/auth/google").build());
+        AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
+
+        filter.filter(exchange, capture(forwarded)).block();
+
+        assertThat(forwarded.get()).isNull();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
     @Test

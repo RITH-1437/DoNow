@@ -11,5 +11,6 @@ public record CreateUserProfileRequest(
         @NotNull UUID userId,
         @NotBlank @Email @Size(max = 254) String email,
         @Size(max = 80) String displayName,
-        String role) {
+        String role,
+        @Size(max = 500) String avatarUrl) {
 }

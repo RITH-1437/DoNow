@@ -40,7 +40,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST,
-                                "/api/auth/register", "/api/auth/login", "/api/auth/refresh").permitAll()
+                                "/api/auth/register", "/api/auth/login", "/api/auth/refresh",
+                                "/api/auth/google").permitAll()
                         .requestMatchers("/", "/index.html", "/favicon.ico",
                                 "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/webjars/**")
                         .permitAll()

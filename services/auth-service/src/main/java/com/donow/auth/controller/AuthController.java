@@ -3,6 +3,7 @@ package com.donow.auth.controller;
 import com.donow.auth.dto.AuthAccountView;
 import com.donow.auth.dto.AuthResponse;
 import com.donow.auth.dto.ChangePasswordRequest;
+import com.donow.auth.dto.GoogleLoginRequest;
 import com.donow.auth.dto.LoginRequest;
 import com.donow.auth.dto.LogoutRequest;
 import com.donow.auth.dto.RefreshRequest;
@@ -40,6 +41,12 @@ public class AuthController {
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
+    }
+
+    /** Google Identity Services sign-in: exchanges a Google ID token for a DoNow session. */
+    @PostMapping("/google")
+    public AuthResponse google(@Valid @RequestBody GoogleLoginRequest request) {
+        return authService.loginWithGoogle(request.idToken());
     }
 
     @PostMapping("/refresh")

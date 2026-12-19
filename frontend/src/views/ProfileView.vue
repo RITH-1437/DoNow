@@ -85,10 +85,9 @@ const previewUrl = computed(() => form.avatarUrl.trim())
 const email = computed(
   () => users.profile?.email || auth.user?.email || auth.account?.email || '',
 )
-const role = computed(() => users.profile?.role || auth.user?.role || 'USER')
 const memberSince = computed(() => {
   const createdAt = users.profile?.createdAt
-  if (!createdAt) return '—'
+  if (!createdAt) return '-'
   return new Date(createdAt).toLocaleDateString(undefined, {
     year: 'numeric',
     month: 'short',
@@ -187,12 +186,15 @@ async function changePassword(): Promise<void> {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page profile-page">
     <header class="page-head">
       <div>
-        <p class="eyebrow">Account</p>
+        <div class="eyebrow-row">
+          <span class="eyebrow">Account</span>
+          <span class="badge badge-live">Live API</span>
+        </div>
         <h1 class="page-title">Profile</h1>
-        <p class="page-subtitle">The details your teammates see across DoNow.</p>
+        <p class="page-subtitle">Your personal account details across DoNow.</p>
       </div>
     </header>
 
@@ -202,10 +204,14 @@ async function changePassword(): Promise<void> {
       <section class="card profile-card">
         <div class="avatar-row">
           <AvatarBadge :name="initialsName" :src="previewUrl || null" size="lg" />
-          <div>
-            <h2 class="card-title">{{ initialsName }}</h2>
-            <p class="card-subtitle">{{ email }}</p>
-            <span class="badge badge-soft">{{ role }}</span>
+          <div class="avatar-copy">
+            <h2>{{ initialsName }}</h2>
+            <p>{{ email }}</p>
+            <span class="badge badge-soft">Personal account</span>
+          </div>
+          <div class="avatar-hint">
+            <span class="hint-dot"></span>
+            Changes save to the live profile API
           </div>
         </div>
 
@@ -213,18 +219,38 @@ async function changePassword(): Promise<void> {
         <ErrorBanner :message="profileSuccess" tone="success" />
 
         <form novalidate class="profile-form" @submit.prevent="saveProfile">
-          <div class="field">
-            <label for="profile-name" class="label">Display name</label>
-            <input
-              id="profile-name"
-              v-model="form.displayName"
-              class="input"
-              type="text"
-              autocomplete="name"
-              placeholder="Your name"
-              :aria-invalid="Boolean(profileErrors.displayName)"
-            />
-            <p v-if="profileErrors.displayName" class="field-error">{{ profileErrors.displayName }}</p>
+          <div class="form-grid">
+            <div class="field">
+              <label for="profile-name" class="label">Display name</label>
+              <input
+                id="profile-name"
+                v-model="form.displayName"
+                class="input"
+                type="text"
+                autocomplete="name"
+                placeholder="Your name"
+                :aria-invalid="Boolean(profileErrors.displayName)"
+              />
+              <p v-if="profileErrors.displayName" class="field-error">{{ profileErrors.displayName }}</p>
+            </div>
+
+            <div class="field">
+              <label for="profile-timezone" class="label">Timezone</label>
+              <input
+                id="profile-timezone"
+                v-model="form.timezone"
+                class="input"
+                type="text"
+                list="timezone-options"
+                placeholder="Europe/London"
+                :aria-invalid="Boolean(profileErrors.timezone)"
+              />
+              <datalist id="timezone-options">
+                <option v-for="zone in timezones" :key="zone" :value="zone"></option>
+              </datalist>
+              <p v-if="profileErrors.timezone" class="field-error">{{ profileErrors.timezone }}</p>
+              <p v-else class="field-hint">Any valid IANA timezone.</p>
+            </div>
           </div>
 
           <div class="field">
@@ -244,7 +270,7 @@ async function changePassword(): Promise<void> {
           <div class="field">
             <div class="label-row">
               <label for="profile-bio" class="label">Bio</label>
-              <span class="counter">{{ form.bio.length }}/500</span>
+              <span class="counter tabular">{{ form.bio.length }}/500</span>
             </div>
             <textarea
               id="profile-bio"
@@ -255,24 +281,6 @@ async function changePassword(): Promise<void> {
               placeholder="A sentence about what you do."
             ></textarea>
             <p v-if="profileErrors.bio" class="field-error">{{ profileErrors.bio }}</p>
-          </div>
-
-          <div class="field">
-            <label for="profile-timezone" class="label">Timezone</label>
-            <input
-              id="profile-timezone"
-              v-model="form.timezone"
-              class="input"
-              type="text"
-              list="timezone-options"
-              placeholder="Europe/London"
-              :aria-invalid="Boolean(profileErrors.timezone)"
-            />
-            <datalist id="timezone-options">
-              <option v-for="zone in timezones" :key="zone" :value="zone"></option>
-            </datalist>
-            <p v-if="profileErrors.timezone" class="field-error">{{ profileErrors.timezone }}</p>
-            <p v-else class="field-hint">Any valid IANA timezone, e.g. Asia/Tokyo.</p>
           </div>
 
           <div class="form-actions">
@@ -287,22 +295,21 @@ async function changePassword(): Promise<void> {
 
       <aside class="profile-side">
         <section class="card account-card">
-          <h2 class="card-title">Account</h2>
+          <div class="side-head">
+            <h2 class="card-title">Account</h2>
+            <span class="badge">Read only</span>
+          </div>
           <dl class="account-list">
             <div>
               <dt>Email</dt>
               <dd>{{ email }}</dd>
             </div>
             <div>
-              <dt>Role</dt>
-              <dd>{{ role }}</dd>
-            </div>
-            <div>
               <dt>Member since</dt>
               <dd>{{ memberSince }}</dd>
             </div>
           </dl>
-          <p class="account-note">Your email and role are managed by your administrator.</p>
+          <p class="account-note">Your email is linked to your sign-in method.</p>
         </section>
 
         <section class="card password-card">
@@ -353,37 +360,81 @@ async function changePassword(): Promise<void> {
 </template>
 
 <style scoped>
+.eyebrow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .profile-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  margin-top: 18px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.85fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 4px;
 }
 
 .profile-card {
-  padding: clamp(22px, 3vw, 30px);
+  padding: clamp(20px, 3vw, 28px);
 }
 
 .avatar-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 18px;
+  margin-bottom: 22px;
   padding-bottom: 22px;
-  margin-bottom: 20px;
   border-bottom: 1px solid var(--line);
 }
 
-.avatar-row h2 {
-  margin: 0 0 3px;
+.avatar-copy {
+  min-width: 0;
+  flex: 1;
 }
 
-.avatar-row p {
-  margin: 0 0 8px;
+.avatar-copy h2 {
+  margin: 0 0 2px;
+  font-size: 1.1rem;
+  font-weight: 750;
+}
+
+.avatar-copy p {
+  margin: 0 0 7px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+}
+
+.avatar-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+}
+
+.hint-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lime);
 }
 
 .profile-form {
+  display: block;
+}
+
+.form-grid {
   display: grid;
-  gap: 4px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .label-row {
@@ -393,31 +444,37 @@ async function changePassword(): Promise<void> {
 }
 
 .counter {
-  font-size: 0.72rem;
   color: var(--muted);
+  font-size: 0.7rem;
 }
 
 .form-actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .profile-side {
   display: grid;
-  gap: 20px;
-  align-content: start;
+  gap: 16px;
 }
 
 .account-card,
 .password-card {
-  padding: 22px;
+  padding: 20px;
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .account-list {
-  margin: 16px 0 0;
   display: grid;
-  gap: 14px;
+  gap: 13px;
+  margin: 16px 0 0;
 }
 
 .account-list div {
@@ -425,41 +482,41 @@ async function changePassword(): Promise<void> {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 12px;
+  padding-bottom: 11px;
   border-bottom: 1px dashed var(--line);
 }
 
 .account-list div:last-child {
-  border-bottom: 0;
   padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .account-list dt {
-  font-size: 0.78rem;
   color: var(--muted);
+  font-size: 0.76rem;
 }
 
 .account-list dd {
   margin: 0;
-  font-size: 0.84rem;
-  font-weight: 600;
   color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 650;
   text-align: right;
   word-break: break-all;
 }
 
 .account-note {
   margin: 16px 0 0;
-  font-size: 0.74rem;
+  color: var(--muted);
+  font-size: 0.72rem;
   line-height: 1.5;
-  color: #94a3b8;
 }
 
 .password-head {
   display: flex;
-  gap: 12px;
   align-items: flex-start;
-  margin-bottom: 18px;
+  gap: 11px;
+  margin-bottom: 16px;
 }
 
 .password-head h2 {
@@ -469,18 +526,27 @@ async function changePassword(): Promise<void> {
 .password-icon {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--brand-soft);
-  color: var(--brand-strong);
   flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--lime-tint);
+  color: var(--lime-deep);
 }
 
-@media (min-width: 1000px) {
+@media (max-width: 1000px) {
   .profile-layout {
-    grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.9fr);
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .avatar-hint {
+    display: none;
   }
 }
 </style>

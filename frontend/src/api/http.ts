@@ -22,6 +22,7 @@ export const http = axios.create({
 // These endpoints must never trigger the refresh flow (avoids loops and hides real 401s).
 const NO_REFRESH_PATHS = [
   '/auth/login',
+  '/auth/google',
   '/auth/register',
   '/auth/refresh',
   '/auth/change-password',

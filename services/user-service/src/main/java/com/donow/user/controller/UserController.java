@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Locale;
 import java.util.UUID;
 
 @RestController
@@ -57,6 +56,6 @@ public class UserController {
     }
 
     private String normalizeRole(String role) {
-        return role == null || role.isBlank() ? "USER" : role.trim().toUpperCase(Locale.ROOT);
+        return "USER";
     }
 }

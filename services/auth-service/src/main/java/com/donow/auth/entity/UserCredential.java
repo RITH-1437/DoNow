@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -26,8 +27,18 @@ public class UserCredential {
     @Column(name = "email", length = 254, nullable = false, unique = true)
     private String email;
 
-    @Column(name = "password_hash", length = 100, nullable = false)
+    /** Null for Google-only accounts (no local password). */
+    @Column(name = "password_hash", length = 100, nullable = true)
     private String passwordHash;
+
+    @Enumerated(EnumType.STRING)
+    @ColumnDefault("'LOCAL'")
+    @Column(name = "auth_provider", length = 20, nullable = false)
+    private AuthProvider authProvider = AuthProvider.LOCAL;
+
+    /** Google's immutable {@code sub} claim, set once the account is linked to Google. */
+    @Column(name = "google_sub", length = 255, unique = true)
+    private String googleSub;
 
     @Column(name = "display_name", length = 80, nullable = false)
     private String displayName;
@@ -61,6 +72,13 @@ public class UserCredential {
         this.enabled = true;
     }
 
+    public static UserCredential newGoogleUser(UUID id, String email, String displayName, String googleSub) {
+        UserCredential user = new UserCredential(id, email, null, displayName);
+        user.authProvider = AuthProvider.GOOGLE;
+        user.googleSub = googleSub;
+        return user;
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
@@ -68,6 +86,9 @@ public class UserCredential {
         this.updatedAt = now;
         if (this.role == null) {
             this.role = Role.USER;
+        }
+        if (this.authProvider == null) {
+            this.authProvider = AuthProvider.LOCAL;
         }
     }
 
@@ -92,6 +113,26 @@ public class UserCredential {
         this.passwordHash = passwordHash;
     }
 
+    public boolean hasLocalPassword() {
+        return passwordHash != null && !passwordHash.isBlank();
+    }
+
+    public AuthProvider getAuthProvider() {
+        return authProvider == null ? AuthProvider.LOCAL : authProvider;
+    }
+
+    public void setAuthProvider(AuthProvider authProvider) {
+        this.authProvider = authProvider;
+    }
+
+    public String getGoogleSub() {
+        return googleSub;
+    }
+
+    public void setGoogleSub(String googleSub) {
+        this.googleSub = googleSub;
+    }
+
     public String getDisplayName() {
         return displayName;
     }
@@ -101,11 +142,7 @@ public class UserCredential {
     }
 
     public Role getRole() {
-        return role;
-    }
-
-    public void setRole(Role role) {
-        this.role = role;
+        return Role.USER;
     }
 
     public boolean isEnabled() {

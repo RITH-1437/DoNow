@@ -42,7 +42,8 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     private static final Set<String> PUBLIC_POST_PATHS = Set.of(
             "/api/auth/register",
             "/api/auth/login",
-            "/api/auth/refresh");
+            "/api/auth/refresh",
+            "/api/auth/google");
     private static final Set<String> PUBLIC_GET_PATHS = Set.of(
             "/",
             "/index.html",

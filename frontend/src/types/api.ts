@@ -1,6 +1,6 @@
 export type UUID = string
 export type IsoInstant = string
-export type UserRole = 'USER' | 'ADMIN'
+export type UserRole = 'USER'
 
 export interface Page<T> {
   content: T[]
@@ -79,6 +79,10 @@ export interface RegisterRequest {
 export interface LoginRequest {
   email: string
   password: string
+}
+
+export interface GoogleLoginRequest {
+  idToken: string
 }
 
 export interface RefreshRequest {

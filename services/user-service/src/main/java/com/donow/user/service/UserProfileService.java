@@ -125,7 +125,11 @@ public class UserProfileService {
         String displayName = request.displayName() == null || request.displayName().isBlank()
                 ? deriveDisplayName(email)
                 : request.displayName().trim();
-        UserProfile profile = repository.save(new UserProfile(request.userId(), email, displayName));
+        UserProfile newProfile = new UserProfile(request.userId(), email, displayName);
+        if (request.avatarUrl() != null && !request.avatarUrl().isBlank()) {
+            newProfile.setAvatarUrl(request.avatarUrl().trim());
+        }
+        UserProfile profile = repository.save(newProfile);
         return InternalCreateResult.of(profile, "USER", true);
     }
 
