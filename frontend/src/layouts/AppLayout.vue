@@ -731,7 +731,8 @@ async function handleLogout(): Promise<void> {
 
 @media (max-width: 1023px) {
   .sidebar {
-    width: 280px;
+    width: min(280px, 86vw);
+    height: 100dvh;
     transform: translateX(-100%);
     box-shadow: var(--shadow-lg);
   }
@@ -796,16 +797,46 @@ async function handleLogout(): Promise<void> {
 
 @media (max-width: 560px) {
   .topbar {
-    gap: 8px;
-    padding-inline: 14px;
+    gap: 6px;
+    padding-inline: 12px;
+  }
+
+  .topbar-title {
+    flex: 1;
+    min-width: 0;
   }
 
   .topbar-title span {
     display: none;
   }
 
+  .topbar-title h1 {
+    font-size: 0.98rem;
+  }
+
+  .topbar-actions {
+    gap: 2px;
+    margin-left: 0;
+  }
+
+  .topbar .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .user-trigger {
+    height: 36px;
+    padding: 0 6px 0 4px;
+    gap: 4px;
+  }
+
+  .user-dropdown {
+    min-width: 200px;
+    max-width: calc(100vw - 24px);
+  }
+
   .content {
-    padding-top: 20px;
+    padding: 18px 14px calc(40px + env(safe-area-inset-bottom));
   }
 }
 </style>

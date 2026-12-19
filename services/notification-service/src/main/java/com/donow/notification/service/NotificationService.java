@@ -32,10 +32,14 @@ public class NotificationService {
 
     private final NotificationRepository repository;
     private final NotificationStreamService streamService;
+    private final TelegramNotifier telegramNotifier;
 
-    public NotificationService(NotificationRepository repository, NotificationStreamService streamService) {
+    public NotificationService(NotificationRepository repository,
+                               NotificationStreamService streamService,
+                               TelegramNotifier telegramNotifier) {
         this.repository = repository;
         this.streamService = streamService;
+        this.telegramNotifier = telegramNotifier;
     }
 
     public record CreateResult(NotificationResponse notification, boolean created, boolean skipped) {
@@ -137,7 +141,10 @@ public class NotificationService {
             Notification saved = repository.save(entity);
             NotificationResponse dto = NotificationResponse.from(saved);
             long unread = repository.countByRecipientIdAndReadFalse(saved.getRecipientId());
-            afterCommit(() -> streamService.pushNotification(saved.getRecipientId(), dto, unread));
+            afterCommit(() -> {
+                streamService.pushNotification(saved.getRecipientId(), dto, unread);
+                telegramNotifier.sendNotification(dto);
+            });
             return new CreateResult(dto, true, false);
         } catch (DataIntegrityViolationException ex) {
             if (dedupeKey != null) {

@@ -93,7 +93,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   width: min(460px, 100vw);
-  height: 100%;
+  height: 100dvh;
   background: var(--surface);
   border-left: 1px solid var(--line);
   box-shadow: var(--shadow-lg);
@@ -128,11 +128,26 @@ onBeforeUnmount(() => {
 
 .drawer-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
-  padding: 14px 22px;
+  gap: 8px 10px;
+  padding: 14px 22px calc(14px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--surface-2);
+}
+
+@media (max-width: 480px) {
+  .drawer-head {
+    padding: 16px 16px 14px;
+  }
+
+  .drawer-body {
+    padding: 16px;
+  }
+
+  .drawer-foot {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
 }
 </style>

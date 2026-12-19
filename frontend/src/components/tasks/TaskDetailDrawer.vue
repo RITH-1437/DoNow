@@ -500,7 +500,8 @@ dd.is-late {
 }
 
 @media (max-width: 440px) {
-  .form-grid {
+  .form-grid,
+  .detail-grid {
     grid-template-columns: 1fr;
   }
 }

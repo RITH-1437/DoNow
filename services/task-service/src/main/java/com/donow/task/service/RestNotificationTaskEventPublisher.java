@@ -35,12 +35,13 @@ public class RestNotificationTaskEventPublisher implements TaskEventPublisher {
 
     @Override
     public void publishTaskAssigned(UUID recipientId, UUID actorId, UUID taskId, UUID projectId, String taskTitle) {
+        boolean isPersonal = actorId == null;
         send(new NotificationPayload(
                 recipientId,
                 actorId,
                 "TASK_ASSIGNED",
-                "Task assigned to you",
-                "You were assigned to \"" + truncate(taskTitle, 120) + "\"",
+                isPersonal ? "New task created" : "Task assigned to you",
+                (isPersonal ? "Created \"" : "You were assigned to \"") + truncate(taskTitle, 120) + "\"",
                 projectId,
                 taskId,
                 null));

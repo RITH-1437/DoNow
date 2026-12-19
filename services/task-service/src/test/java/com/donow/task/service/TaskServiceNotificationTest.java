@@ -82,4 +82,22 @@ class TaskServiceNotificationTest {
         assertThat(created.title()).isEqualTo("Write docs");
         verify(repository).save(any(Task.class));
     }
+
+    @Test
+    void personalTaskCreateAndStatusMoveEmitNotificationsToOwner() {
+        UUID owner = UUID.randomUUID();
+        CreateTaskRequest req = new CreateTaskRequest("Buy groceries", null, null, null,
+                TaskStatus.TODO, TaskPriority.MEDIUM, null);
+
+        TaskView created = service.create(owner, req);
+        verify(publisher).publishTaskAssigned(eq(owner), eq(null), eq(created.id()), eq(null), eq("Buy groceries"));
+
+        Task stored = new Task(created.id(), owner, null, "Buy groceries", null,
+                TaskStatus.TODO, TaskPriority.MEDIUM, null);
+        when(repository.findByIdAndOwnerId(created.id(), owner)).thenReturn(Optional.of(stored));
+
+        service.updateStatus(owner, created.id(), TaskStatus.DONE);
+        verify(publisher).publishTaskUpdated(eq(owner), eq(null), eq(created.id()), eq(null),
+                eq("Buy groceries"), eq("moved to DONE"));
+    }
 }

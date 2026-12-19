@@ -375,4 +375,26 @@ async function openNotification(item: NotificationItem): Promise<void> {
   color: var(--muted);
   font-size: 0.88rem;
 }
+
+@media (max-width: 560px) {
+  .page-head .btn {
+    width: 100%;
+  }
+
+  .notification-item {
+    align-items: flex-start;
+    gap: 10px;
+    padding: 13px 12px;
+  }
+
+  .notification-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .notification-actions {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
 </style>

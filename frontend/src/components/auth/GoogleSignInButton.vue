@@ -160,7 +160,9 @@ watch(isDark, () => {
   display: flex;
   justify-content: center;
   width: 100%;
+  max-width: 100%;
   min-height: 44px;
+  overflow: hidden;
   /* Prevents Chrome from painting a white iframe box behind the pill in dark mode. */
   color-scheme: light;
 }

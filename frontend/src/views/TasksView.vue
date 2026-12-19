@@ -646,6 +646,7 @@ function dueLate(task: PreviewTask): boolean {
 
 .table-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .list-title {
@@ -706,6 +707,17 @@ function dueLate(task: PreviewTask): boolean {
 }
 
 @media (max-width: 640px) {
+  .tasks-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .tasks-actions .btn {
+    flex: 1;
+  }
+
   .filter-tail {
     flex-direction: column;
     align-items: stretch;
@@ -717,6 +729,12 @@ function dueLate(task: PreviewTask): boolean {
 
   .select-sm {
     flex: 1;
+    min-width: 0;
+  }
+
+  .search-inline {
+    min-width: 0;
+    width: 100%;
   }
 }
 </style>

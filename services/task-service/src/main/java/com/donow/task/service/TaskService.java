@@ -69,6 +69,9 @@ public class TaskService {
         if (saved.getAssigneeId() != null && !saved.getAssigneeId().equals(userId)) {
             afterCommit(() -> eventPublisher.publishTaskAssigned(
                     saved.getAssigneeId(), userId, saved.getId(), saved.getProjectId(), saved.getTitle()));
+        } else {
+            afterCommit(() -> eventPublisher.publishTaskAssigned(
+                    userId, null, saved.getId(), saved.getProjectId(), saved.getTitle()));
         }
         return TaskView.from(saved);
     }
@@ -130,9 +133,11 @@ public class TaskService {
         if (reassigned && !newAssignee.equals(userId)) {
             afterCommit(() -> eventPublisher.publishTaskAssigned(
                     newAssignee, userId, saved.getId(), saved.getProjectId(), saved.getTitle()));
-        } else if (detailsChanged && newAssignee != null && !newAssignee.equals(userId)) {
+        } else if (detailsChanged) {
+            UUID recipient = newAssignee != null ? newAssignee : userId;
+            UUID actor = recipient.equals(userId) ? null : userId;
             afterCommit(() -> eventPublisher.publishTaskUpdated(
-                    newAssignee, userId, saved.getId(), saved.getProjectId(), saved.getTitle(), "was updated"));
+                    recipient, actor, saved.getId(), saved.getProjectId(), saved.getTitle(), "was updated"));
         }
 
         return TaskView.from(saved);
@@ -146,9 +151,11 @@ public class TaskService {
         task.setStatus(status);
         Task saved = repository.save(task);
 
-        if (changed && saved.getAssigneeId() != null && !saved.getAssigneeId().equals(userId)) {
+        if (changed) {
+            UUID recipient = saved.getAssigneeId() != null ? saved.getAssigneeId() : userId;
+            UUID actor = recipient.equals(userId) ? null : userId;
             afterCommit(() -> eventPublisher.publishTaskUpdated(
-                    saved.getAssigneeId(), userId, saved.getId(), saved.getProjectId(), saved.getTitle(),
+                    recipient, actor, saved.getId(), saved.getProjectId(), saved.getTitle(),
                     "moved to " + status.name()));
         }
         return TaskView.from(saved);

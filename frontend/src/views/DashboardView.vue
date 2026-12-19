@@ -725,7 +725,9 @@ function onTaskCreated(task: PreviewTask): void {
 
   .dash-actions {
     width: 100%;
+    flex-wrap: wrap;
     justify-content: space-between;
+    gap: 10px;
   }
 }
 
@@ -735,13 +737,17 @@ function onTaskCreated(task: PreviewTask): void {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .dash-actions .btn {
+    flex: 1;
+  }
+
   .project-progress {
     display: none;
   }
 
   .toast {
     right: 14px;
-    bottom: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
     left: 14px;
   }
 }

@@ -21,6 +21,10 @@ app:
   internal:
     service-key: "${INTERNAL_SERVICE_KEY:local-dev-internal-key-change-me-32chars}"
 
+telegram:
+  bot-token: "${TELEGRAM_BOT_TOKEN:}"
+  chat-id: "${TELEGRAM_CHAT_ID:}"
+
 springdoc:
   api-docs:
     path: /v3/api-docs

@@ -545,6 +545,11 @@ async function changePassword(): Promise<void> {
     grid-template-columns: 1fr;
   }
 
+  .avatar-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
   .avatar-hint {
     display: none;
   }

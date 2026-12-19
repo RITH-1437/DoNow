@@ -26,7 +26,7 @@ notification:
 
 notifications:
   due-soon:
-    enabled: ${NOTIFICATIONS_DUE_SOON_ENABLED:false}
+    enabled: ${NOTIFICATIONS_DUE_SOON_ENABLED:true}
 
 springdoc:
   api-docs:

@@ -262,7 +262,7 @@ const projects = computed(() => {
 
 .project-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -371,7 +371,12 @@ const projects = computed(() => {
 }
 
 @media (max-width: 560px) {
+  .page-head .btn {
+    width: 100%;
+  }
+
   .projects-toolbar {
+    flex-direction: column;
     align-items: stretch;
   }
 

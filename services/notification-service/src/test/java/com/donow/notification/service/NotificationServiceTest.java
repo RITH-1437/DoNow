@@ -32,11 +32,12 @@ class NotificationServiceTest {
 
     private final NotificationRepository repository = mock(NotificationRepository.class);
     private final NotificationStreamService streamService = mock(NotificationStreamService.class);
+    private final TelegramNotifier telegramNotifier = mock(TelegramNotifier.class);
     private NotificationService service;
 
     @BeforeEach
     void setUp() {
-        service = new NotificationService(repository, streamService);
+        service = new NotificationService(repository, streamService, telegramNotifier);
         when(repository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 

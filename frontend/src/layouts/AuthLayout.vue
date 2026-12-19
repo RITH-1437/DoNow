@@ -542,6 +542,33 @@ const chips = [
   }
 }
 
+@media (max-width: 480px) {
+  .auth-main {
+    gap: 14px;
+    padding: calc(16px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .auth-topbar {
+    top: calc(12px + env(safe-area-inset-top));
+    right: 14px;
+  }
+
+  .auth-mobile-visual {
+    height: 86px;
+    border-radius: 14px;
+  }
+
+  .auth-card {
+    padding: 20px 16px;
+  }
+}
+
+@media (max-width: 480px) and (max-height: 700px) {
+  .auth-mobile-visual {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .float-card {
     animation: none;
