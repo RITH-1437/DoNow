@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import { projectApi, type ProjectDto } from '@/api/projectApi'
-import { taskApi, type TaskDto } from '@/api/taskApi'
+import { taskApi, type TaskDto, type UpdateTaskPayload } from '@/api/taskApi'
 import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/stores/user'
 import type {
@@ -138,6 +138,17 @@ export const usePreviewStore = defineStore('preview', () => {
     return tasks.value.find((t) => t.id === created.id)!
   }
 
+  async function updateTask(id: string, payload: UpdateTaskPayload): Promise<PreviewTask | null> {
+    const updated = await taskApi.update(id, payload)
+    const index = rawTasks.value.findIndex((t) => t.id === id)
+    if (index >= 0) {
+      rawTasks.value[index] = updated
+    } else {
+      rawTasks.value = [updated, ...rawTasks.value]
+    }
+    return tasks.value.find((t) => t.id === id) ?? null
+  }
+
   async function updateTaskStatus(id: string, status: TaskStatus): Promise<PreviewTask | null> {
     const index = rawTasks.value.findIndex((t) => t.id === id)
     if (index < 0) {
@@ -210,6 +221,7 @@ export const usePreviewStore = defineStore('preview', () => {
     addProject,
     deleteProject,
     addTask,
+    updateTask,
     updateTaskStatus,
     moveTask,
     deleteTask,

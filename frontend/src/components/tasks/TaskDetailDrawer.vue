@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { CalendarDays, Flag, FolderKanban, Trash2, UserRound } from '@lucide/vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { CalendarDays, Flag, FolderKanban, Loader2, Pencil, Save, Trash2, UserRound } from '@lucide/vue'
 
 import AvatarBadge from '@/components/AvatarBadge.vue'
 import PriorityBadge from '@/components/ui/PriorityBadge.vue'
@@ -8,7 +8,8 @@ import ProgressBar from '@/components/ui/ProgressBar.vue'
 import SlideOver from '@/components/ui/SlideOver.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { usePreviewStore } from '@/stores/preview'
-import type { PreviewTask, TaskStatus } from '@/types/domain'
+import type { PreviewTask, TaskPriority, TaskStatus } from '@/types/domain'
+import { toApiError } from '@/utils/errors'
 import { formatDue, formatShortDate, formatTimeAgo, isOverdue } from '@/utils/format'
 
 const props = defineProps<{
@@ -19,10 +20,96 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 const preview = usePreviewStore()
 const deleting = ref(false)
+const editing = ref(false)
+const saving = ref(false)
+const editError = ref<string | null>(null)
+const titleInput = ref<HTMLInputElement | null>(null)
 
 const liveTask = computed(() =>
   props.task ? (preview.tasks.find((item) => item.id === props.task?.id) ?? props.task) : null,
 )
+
+const form = reactive({
+  title: '',
+  description: '',
+  projectId: '',
+  priority: 'MEDIUM' as TaskPriority,
+  status: 'TODO' as TaskStatus,
+  dueDate: '',
+})
+
+const selectedProject = computed(() =>
+  preview.projects.find((project) => project.id === form.projectId),
+)
+
+function populateForm(task: PreviewTask): void {
+  form.title = task.title
+  form.description = task.description ?? ''
+  form.projectId = task.projectId || ''
+  form.priority = task.priority
+  form.status = task.status
+  form.dueDate = task.dueDate ? task.dueDate.slice(0, 10) : ''
+  editError.value = null
+}
+
+watch(
+  () => [props.open, props.task?.id] as const,
+  () => {
+    editing.value = false
+    editError.value = null
+    if (liveTask.value) {
+      populateForm(liveTask.value)
+    }
+  },
+)
+
+async function startEdit(): Promise<void> {
+  if (!liveTask.value) return
+  populateForm(liveTask.value)
+  editing.value = true
+  await nextTick()
+  titleInput.value?.focus()
+}
+
+function cancelEdit(): void {
+  editing.value = false
+  editError.value = null
+  if (liveTask.value) {
+    populateForm(liveTask.value)
+  }
+}
+
+async function saveEdit(): Promise<void> {
+  if (!liveTask.value || saving.value) return
+  editError.value = null
+  if (!form.title.trim()) {
+    editError.value = 'Task title is required.'
+    titleInput.value?.focus()
+    return
+  }
+
+  saving.value = true
+  try {
+    const dueDate = form.dueDate
+      ? new Date(`${form.dueDate}T17:00:00`).toISOString()
+      : undefined
+
+    await preview.updateTask(liveTask.value.id, {
+      title: form.title.trim(),
+      description: form.description.trim(),
+      projectId: form.projectId || null,
+      clearProject: !form.projectId,
+      priority: form.priority,
+      status: form.status,
+      dueDate,
+    })
+    editing.value = false
+  } catch (caught) {
+    editError.value = toApiError(caught).message
+  } finally {
+    saving.value = false
+  }
+}
 
 const overdue = computed(() =>
   liveTask.value ? isOverdue(liveTask.value.dueDate, liveTask.value.status) : false,
@@ -63,17 +150,93 @@ async function handleDelete(): Promise<void> {
 <template>
   <SlideOver
     :open="open"
-    :title="liveTask?.title ?? 'Task details'"
+    :title="editing ? 'Edit task' : (liveTask?.title ?? 'Task details')"
     :subtitle="liveTask?.projectName"
     @close="emit('close')"
   >
-    <div v-if="liveTask" class="task-detail">
+    <form v-if="liveTask && editing" id="task-edit-form" class="edit-form" @submit.prevent="saveEdit">
+      <div class="field">
+        <label for="edit-task-title" class="label">Task title</label>
+        <input
+          id="edit-task-title"
+          ref="titleInput"
+          v-model="form.title"
+          class="input"
+          type="text"
+          maxlength="200"
+          placeholder="Task title"
+          :aria-invalid="Boolean(editError)"
+        />
+        <p v-if="editError" class="field-error">{{ editError }}</p>
+      </div>
+
+      <div class="field">
+        <label for="edit-task-description" class="label">
+          Description <span class="optional">optional</span>
+        </label>
+        <textarea
+          id="edit-task-description"
+          v-model="form.description"
+          class="textarea"
+          rows="4"
+          maxlength="2000"
+          placeholder="Add details or notes"
+        ></textarea>
+      </div>
+
+      <div class="field">
+        <label for="edit-task-project" class="label">
+          Project <span class="optional">optional</span>
+        </label>
+        <div class="select-wrap">
+          <select id="edit-task-project" v-model="form.projectId" class="select">
+            <option value="">No project (Personal)</option>
+            <option v-for="project in preview.projects" :key="project.id" :value="project.id">
+              {{ project.name }}
+            </option>
+          </select>
+          <span
+            class="project-dot"
+            :style="{ background: selectedProject?.color ?? 'var(--muted)' }"
+          ></span>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="edit-task-priority" class="label"><Flag :size="13" /> Priority</label>
+          <select id="edit-task-priority" v-model="form.priority" class="select">
+            <option value="LOW">Low</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="HIGH">High</option>
+            <option value="URGENT">Urgent</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="edit-task-due" class="label"><CalendarDays :size="13" /> Due date</label>
+          <input id="edit-task-due" v-model="form.dueDate" class="input" type="date" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="edit-task-status" class="label">Status</label>
+        <select id="edit-task-status" v-model="form.status" class="select">
+          <option value="TODO">To do</option>
+          <option value="IN_PROGRESS">In progress</option>
+          <option value="DONE">Completed</option>
+        </select>
+      </div>
+    </form>
+
+    <div v-else-if="liveTask" class="task-detail">
       <div class="detail-top">
         <StatusBadge :status="liveTask.status" :overdue="overdue" />
         <PriorityBadge :priority="liveTask.priority" />
       </div>
 
       <p v-if="liveTask.description" class="detail-description">{{ liveTask.description }}</p>
+      <p v-else class="detail-description is-empty">No description yet.</p>
 
       <dl class="detail-grid">
         <div>
@@ -129,25 +292,88 @@ async function handleDelete(): Promise<void> {
     </div>
 
     <template #footer>
-      <button
-        v-if="liveTask"
-        class="btn btn-danger-ghost"
-        type="button"
-        :disabled="deleting"
-        @click="handleDelete"
-      >
-        <Trash2 :size="16" />
-        {{ deleting ? 'Deleting…' : 'Delete task' }}
-      </button>
-      <button class="btn btn-ghost" type="button" @click="emit('close')">Close</button>
+      <template v-if="liveTask && editing">
+        <button class="btn btn-ghost" type="button" :disabled="saving" @click="cancelEdit">
+          Cancel
+        </button>
+        <button
+          class="btn btn-primary"
+          type="submit"
+          form="task-edit-form"
+          :disabled="saving"
+        >
+          <Loader2 v-if="saving" :size="16" class="spin" />
+          <Save v-else :size="16" />
+          {{ saving ? 'Saving…' : 'Save changes' }}
+        </button>
+      </template>
+
+      <template v-else>
+        <button
+          v-if="liveTask"
+          class="btn btn-danger-ghost"
+          type="button"
+          :disabled="deleting"
+          @click="handleDelete"
+        >
+          <Trash2 :size="16" />
+          {{ deleting ? 'Deleting…' : 'Delete' }}
+        </button>
+        <button
+          v-if="liveTask"
+          class="btn btn-primary"
+          type="button"
+          @click="startEdit"
+        >
+          <Pencil :size="15" />
+          Edit task
+        </button>
+        <button class="btn btn-ghost" type="button" @click="emit('close')">Close</button>
+      </template>
     </template>
   </SlideOver>
 </template>
 
 <style scoped>
-.task-detail {
+.task-detail,
+.edit-form {
   display: flex;
   flex-direction: column;
+}
+
+.optional {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.select-wrap {
+  position: relative;
+}
+
+.select-wrap .select {
+  padding-left: 30px;
+}
+
+.project-dot {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  transform: translateY(-50%);
 }
 
 .detail-top {
@@ -163,6 +389,12 @@ async function handleDelete(): Promise<void> {
   color: var(--body);
   font-size: 0.9rem;
   line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.detail-description.is-empty {
+  color: var(--muted);
+  font-style: italic;
 }
 
 .detail-grid {
@@ -185,95 +417,90 @@ dt {
   gap: 5px;
   color: var(--muted);
   font-size: 0.7rem;
-  font-weight: 650;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 
 dd {
-  margin: 6px 0 0;
+  margin: 7px 0 0;
   color: var(--ink);
   font-size: 0.85rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 dd.is-late {
   color: var(--urgent);
 }
 
-dd.assignee {
+.assignee {
   display: flex;
   align-items: center;
   gap: 7px;
 }
 
 .status-block {
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 }
 
 .status-title {
-  margin: 0 0 8px;
+  margin: 0 0 9px;
   color: var(--muted);
   font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
   text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
 
 .status-options {
-  display: flex;
-  gap: 7px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .status-option {
-  height: 34px;
-  padding: 0 12px;
+  height: 38px;
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
+  border-radius: 10px;
+  background: var(--surface-2);
   color: var(--ink-soft);
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 650;
   cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
 }
 
 .status-option:hover {
   border-color: var(--lime);
-  color: var(--lime-deep);
 }
 
 .status-option.is-active {
-  border-color: transparent;
+  border-color: var(--lime);
   background: var(--lime-tint);
   color: var(--lime-deep);
 }
 
 .detail-progress {
-  padding: 12px;
-  border: 1px dashed var(--line);
-  border-radius: 12px;
+  margin-bottom: 18px;
 }
 
 .progress-label {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  margin-bottom: 7px;
+  margin-bottom: 8px;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.76rem;
   font-weight: 650;
 }
 
 .detail-meta {
-  margin: 16px 0 0;
+  margin: 0;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
 }
 
-@media (max-width: 420px) {
-  .detail-grid {
+@media (max-width: 440px) {
+  .form-grid {
     grid-template-columns: 1fr;
   }
 }
