@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import { authApi } from '@/api/authApi'
+import { useNotificationStore } from '@/stores/notification'
 import { usePreviewStore } from '@/stores/preview'
 import { useUserStore } from '@/stores/user'
 import type { AuthAccount, AuthResponse, AuthUser, TokenPair } from '@/types/api'
@@ -32,6 +33,7 @@ export const useAuthStore = defineStore('auth', () => {
     account.value = null
     useUserStore().reset()
     usePreviewStore().reset()
+    useNotificationStore().reset()
   }
 
   async function init(): Promise<void> {

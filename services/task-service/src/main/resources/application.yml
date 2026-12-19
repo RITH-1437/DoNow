@@ -21,6 +21,13 @@ app:
   internal:
     service-key: "${INTERNAL_SERVICE_KEY:local-dev-internal-key-change-me-32chars}"
 
+notification:
+  service-url: "${NOTIFICATION_SERVICE_URL:http://localhost:1442}"
+
+notifications:
+  due-soon:
+    enabled: ${NOTIFICATIONS_DUE_SOON_ENABLED:false}
+
 springdoc:
   api-docs:
     path: /v3/api-docs

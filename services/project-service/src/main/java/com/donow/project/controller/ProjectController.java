@@ -1,6 +1,8 @@
 package com.donow.project.controller;
 
+import com.donow.project.dto.AddProjectMemberRequest;
 import com.donow.project.dto.CreateProjectRequest;
+import com.donow.project.dto.ProjectMemberView;
 import com.donow.project.dto.ProjectView;
 import com.donow.project.dto.UpdateProjectRequest;
 import com.donow.project.security.RequestAccessFilter;
@@ -61,5 +63,13 @@ public class ProjectController {
     public void delete(@RequestAttribute(RequestAccessFilter.USER_ID_ATTRIBUTE) UUID userId,
                        @PathVariable UUID projectId) {
         service.delete(userId, projectId);
+    }
+
+    @PostMapping("/{projectId}/members")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProjectMemberView addMember(@RequestAttribute(RequestAccessFilter.USER_ID_ATTRIBUTE) UUID userId,
+                                       @PathVariable UUID projectId,
+                                       @Valid @RequestBody AddProjectMemberRequest request) {
+        return service.addMember(userId, projectId, request.userId());
     }
 }

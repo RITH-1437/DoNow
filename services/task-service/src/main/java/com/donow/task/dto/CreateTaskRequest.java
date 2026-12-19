@@ -17,6 +17,7 @@ public record CreateTaskRequest(
         String description,
 
         UUID projectId,
+        UUID assigneeId,
         TaskStatus status,
         TaskPriority priority,
         Instant dueDate) {

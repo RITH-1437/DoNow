@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { CheckCheck, Clock, RefreshCw, UserPlus, Users } from '@lucide/vue'
+import { computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { Bell, Check, CheckCheck, Clock, Loader2, RefreshCw, Trash2, UserPlus, Users } from '@lucide/vue'
 
-import AvatarBadge from '@/components/AvatarBadge.vue'
+import ErrorBanner from '@/components/ErrorBanner.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import { usePreviewStore } from '@/stores/preview'
-import type { NotificationType } from '@/types/domain'
+import { useNotificationStore } from '@/stores/notification'
+import type { NotificationItem, NotificationType } from '@/types/notification'
 import { formatTimeAgo } from '@/utils/format'
 
-const preview = usePreviewStore()
+const router = useRouter()
+const notifications = useNotificationStore()
 
 const icons: Record<NotificationType, typeof Clock> = {
   TASK_ASSIGNED: UserPlus,
@@ -17,8 +19,43 @@ const icons: Record<NotificationType, typeof Clock> = {
   PROJECT_MEMBER_ADDED: Users,
 }
 
-const unread = computed(() => preview.notifications.filter((item) => !item.read))
-const read = computed(() => preview.notifications.filter((item) => item.read))
+const hasMore = computed(() => notifications.page + 1 < notifications.totalPages)
+
+onMounted(() => {
+  void Promise.all([
+    notifications.fetchNotifications({ page: 0, unreadOnly: notifications.unreadOnly }),
+    notifications.fetchUnreadCount(),
+  ])
+})
+
+function setFilter(unreadOnly: boolean): void {
+  if (notifications.unreadOnly === unreadOnly) {
+    return
+  }
+  void notifications.fetchNotifications({ page: 0, unreadOnly })
+}
+
+function loadMore(): void {
+  if (notifications.loading || !hasMore.value) {
+    return
+  }
+  void notifications.fetchNotifications({
+    page: notifications.page + 1,
+    unreadOnly: notifications.unreadOnly,
+    append: true,
+  })
+}
+
+async function openNotification(item: NotificationItem): Promise<void> {
+  if (!item.read) {
+    await notifications.markAsRead(item.id)
+  }
+  if (item.projectId) {
+    await router.push({ name: 'tasks', query: { project: item.projectId } })
+  } else if (item.taskId) {
+    await router.push({ name: 'tasks' })
+  }
+}
 </script>
 
 <template>
@@ -29,85 +66,121 @@ const read = computed(() => preview.notifications.filter((item) => item.read))
           <span class="eyebrow">Inbox</span>
         </div>
         <h1 class="page-title">Notifications</h1>
-        <p class="page-subtitle">The updates that need your attention, nothing else.</p>
+        <p class="page-subtitle">Live task updates, reminders, and project alerts.</p>
       </div>
 
       <button
         class="btn btn-ghost"
         type="button"
-        :disabled="unread.length === 0"
-        @click="preview.markAllRead()"
+        :disabled="notifications.unreadCount === 0"
+        @click="notifications.markAllAsRead()"
       >
         <CheckCheck :size="16" />
         Mark all read
       </button>
     </header>
 
-    <div v-if="preview.notifications.length" class="notification-layout">
-      <section v-if="unread.length" class="feed-group">
-        <h2 class="group-title">
-          Unread
-          <span class="group-count tabular">{{ unread.length }}</span>
-        </h2>
-        <div class="feed">
-          <button
-            v-for="notification in unread"
-            :key="notification.id"
-            type="button"
-            class="notification-item card"
-            @click="preview.markRead(notification.id)"
-          >
-            <span class="notification-icon">
-              <component :is="icons[notification.type]" :size="17" />
-            </span>
-            <div class="notification-copy">
-              <div class="notification-head">
-                <strong>{{ notification.title }}</strong>
-                <span class="notification-time">{{ formatTimeAgo(notification.createdAt) }}</span>
-              </div>
-              <p>{{ notification.message }}</p>
-            </div>
-            <span class="unread-dot" aria-label="Unread"></span>
-          </button>
-        </div>
-      </section>
+    <ErrorBanner :message="notifications.error" />
 
-      <section v-if="read.length" class="feed-group">
-        <h2 class="group-title">Earlier</h2>
-        <div class="feed">
-          <button
-            v-for="notification in read"
-            :key="notification.id"
-            type="button"
-            class="notification-item card is-read"
-            @click="preview.markRead(notification.id)"
-          >
-            <span class="notification-icon">
-              <AvatarBadge
-                v-if="notification.actor"
-                :name="notification.actor.name"
-                :color="notification.actor.color"
-                size="sm"
-              />
-              <component v-else :is="icons[notification.type]" :size="17" />
-            </span>
-            <div class="notification-copy">
-              <div class="notification-head">
-                <strong>{{ notification.title }}</strong>
-                <span class="notification-time">{{ formatTimeAgo(notification.createdAt) }}</span>
-              </div>
-              <p>{{ notification.message }}</p>
+    <div class="filter-bar" role="tablist" aria-label="Filter notifications">
+      <button
+        type="button"
+        role="tab"
+        class="filter-pill"
+        :class="{ 'is-active': !notifications.unreadOnly }"
+        :aria-selected="!notifications.unreadOnly"
+        @click="setFilter(false)"
+      >
+        All
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="filter-pill"
+        :class="{ 'is-active': notifications.unreadOnly }"
+        :aria-selected="notifications.unreadOnly"
+        @click="setFilter(true)"
+      >
+        Unread
+        <span v-if="notifications.unreadCount > 0" class="pill-count tabular">
+          {{ notifications.unreadCount > 99 ? '99+' : notifications.unreadCount }}
+        </span>
+      </button>
+    </div>
+
+    <div v-if="notifications.items.length" class="notification-layout">
+      <div class="feed">
+        <article
+          v-for="item in notifications.items"
+          :key="item.id"
+          class="notification-item card"
+          :class="{ 'is-read': item.read, 'is-clickable': Boolean(item.projectId || item.taskId) }"
+          @click="openNotification(item)"
+        >
+          <span class="notification-icon" :class="{ 'is-unread': !item.read }">
+            <component :is="icons[item.type]" :size="17" />
+          </span>
+
+          <div class="notification-copy">
+            <div class="notification-head">
+              <strong>{{ item.title }}</strong>
+              <span class="notification-time">{{ formatTimeAgo(item.createdAt) }}</span>
             </div>
-          </button>
-        </div>
-      </section>
+            <p>{{ item.message }}</p>
+          </div>
+
+          <div class="notification-actions" @click.stop>
+            <span v-if="!item.read" class="unread-dot" aria-label="Unread"></span>
+            <button
+              v-if="!item.read"
+              type="button"
+              class="action-btn"
+              title="Mark as read"
+              aria-label="Mark as read"
+              @click="notifications.markAsRead(item.id)"
+            >
+              <Check :size="15" />
+            </button>
+            <button
+              type="button"
+              class="action-btn action-delete"
+              title="Delete notification"
+              aria-label="Delete notification"
+              @click="notifications.deleteNotification(item.id)"
+            >
+              <Trash2 :size="15" />
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <div v-if="hasMore" class="load-more-row">
+        <button
+          type="button"
+          class="btn btn-ghost"
+          :disabled="notifications.loading"
+          @click="loadMore"
+        >
+          <Loader2 v-if="notifications.loading" :size="16" class="spin" />
+          {{ notifications.loading ? 'Loading…' : 'Load more' }}
+        </button>
+      </div>
+    </div>
+
+    <div v-else-if="notifications.loading" class="loading-state">
+      <Loader2 :size="20" class="spin" />
+      <span>Loading notifications…</span>
     </div>
 
     <EmptyState
       v-else
-      :icon="Clock"
-      title="All caught up"
-      description="New assignments and due-date reminders will appear here."
+      :icon="Bell"
+      :title="notifications.unreadOnly ? 'No unread notifications' : 'All caught up'"
+      :description="
+        notifications.unreadOnly
+          ? 'You have read all of your notifications.'
+          : 'New task updates and due-date reminders will appear here.'
+      "
     />
   </div>
 </template>
@@ -120,39 +193,60 @@ const read = computed(() => preview.notifications.filter((item) => item.read))
   gap: 10px;
 }
 
+.filter-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.filter-pill:hover {
+  color: var(--ink);
+}
+
+.filter-pill.is-active {
+  background: var(--lime-tint);
+  color: var(--lime-deep);
+}
+
+.pill-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--lime);
+  color: #0f172a;
+  font-size: 0.64rem;
+  font-weight: 800;
+}
+
 .notification-layout {
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: 18px;
   max-width: 880px;
-}
-
-.feed-group {
-  min-width: 0;
-}
-
-.group-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 10px;
-  color: var(--muted);
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.group-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--lime-tint);
-  color: var(--lime-deep);
-  font-size: 0.65rem;
 }
 
 .feed {
@@ -161,26 +255,23 @@ const read = computed(() => preview.notifications.filter((item) => item.read))
 }
 
 .notification-item {
-  position: relative;
   display: flex;
-  align-items: flex-start;
-  gap: 13px;
-  width: 100%;
+  align-items: center;
+  gap: 14px;
   padding: 15px 16px;
-  border-radius: 14px;
-  text-align: left;
-  cursor: pointer;
-  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
 }
 
-.notification-item:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--lime) 42%, var(--line));
-  box-shadow: var(--shadow-sm);
+.notification-item.is-clickable {
+  cursor: pointer;
+}
+
+.notification-item.is-clickable:hover {
+  border-color: color-mix(in srgb, var(--lime) 45%, var(--line));
 }
 
 .notification-item.is-read {
-  background: var(--surface-2);
+  opacity: 0.78;
 }
 
 .notification-icon {
@@ -190,60 +281,98 @@ const read = computed(() => preview.notifications.filter((item) => item.read))
   width: 38px;
   height: 38px;
   border-radius: 11px;
-  background: var(--lime-tint-soft);
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+
+.notification-icon.is-unread {
+  background: var(--lime-tint);
   color: var(--lime-deep);
 }
 
 .notification-copy {
-  min-width: 0;
   flex: 1;
+  min-width: 0;
 }
 
 .notification-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 
 .notification-head strong {
   color: var(--ink);
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   font-weight: 700;
 }
 
 .notification-time {
-  flex: none;
   color: var(--muted);
-  font-size: 0.68rem;
-  white-space: nowrap;
+  font-size: 0.72rem;
 }
 
 .notification-copy p {
   margin: 3px 0 0;
-  color: var(--muted);
-  font-size: 0.8rem;
-  line-height: 1.5;
+  color: var(--body);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.notification-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 
 .unread-dot {
-  flex: none;
   width: 8px;
   height: 8px;
-  margin-top: 6px;
   border-radius: 50%;
   background: var(--lime);
-  animation: dot-pulse 2.4s ease-out infinite;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 20%, transparent);
 }
 
-@media (max-width: 560px) {
-  .notification-head {
-    flex-direction: column;
-    gap: 2px;
-  }
+.action-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
 
-  .notification-item {
-    padding: 13px;
-  }
+.action-btn:hover {
+  border-color: var(--line);
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+
+.action-delete:hover {
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.load-more-row {
+  display: flex;
+  justify-content: center;
+}
+
+.loading-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 0;
+  color: var(--muted);
+  font-size: 0.88rem;
 }
 </style>

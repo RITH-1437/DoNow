@@ -137,7 +137,12 @@ Filter chain (ordered):
    `maxAge: 3600`, exposed header `Authorization`. `DedupeResponseHeader` removes duplicate CORS headers.
 2. **Internal path block** - any request whose path starts with `/internal` is rejected by the gateway with
    `404 Not Found` (not routed, not proxied). Response body uses the standard error envelope.
-3. **Public allowlist** - requests matching `POST /api/auth/register`, `POST /api/auth/login`,
+3. **Auth rate limiting** - `AuthRateLimitFilter` enforces a bounded in-memory fixed-window limit on `POST`
+   requests to `/api/auth/login`, `/api/auth/register`, `/api/auth/google`, and `/api/auth/refresh`
+   (`RATE_LIMIT_AUTH_MAX_REQUESTS=20` per `RATE_LIMIT_AUTH_WINDOW_SECONDS=60` by default; `OPTIONS` and
+   non-auth routes are unaffected). Exceeding the limit returns `429 Too Many Requests` with the standard
+   error envelope, `Retry-After`, `X-RateLimit-Limit`, and `X-RateLimit-Remaining`.
+4. **Public allowlist** - requests matching `POST /api/auth/register`, `POST /api/auth/login`,
    `POST /api/auth/refresh`, `POST /api/auth/google`, `GET /actuator/health`, `GET /actuator/info`, or `OPTIONS` bypass JWT validation.
 4. **JWT validation** - for every other route:
    * Require `Authorization: Bearer <accessToken>`; missing → `401` with `WWW-Authenticate: Bearer`.
@@ -939,14 +944,12 @@ Notification model:
 {
   "id": "f1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8",
   "recipientId": "9f1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "actorId": "9f1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
   "type": "TASK_ASSIGNED",
-  "title": "New task assigned",
-  "message": "Ada assigned you \"Draft landing page copy\"",
-  "data": {
-    "taskId": "e4f5a6b7-c8d9-4e0f-8123-456789abcdef",
-    "projectId": "c1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8",
-    "actorId": "9f1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
-  },
+  "title": "Task assigned to you",
+  "message": "You were assigned to \"Draft landing page copy\"",
+  "projectId": "c1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8",
+  "taskId": "e4f5a6b7-c8d9-4e0f-8123-456789abcdef",
   "read": false,
   "readAt": null,
   "createdAt": "2026-02-14T09:30:00Z"
@@ -954,18 +957,32 @@ Notification model:
 ```
 
 All endpoints are recipient-scoped: `recipientId` must equal `X-User-Id`; anything else is `404` (no
-enumeration). Notifications are immutable except `readAt`.
+enumeration). Notifications are immutable except `read` / `readAt`.
 
-#### `GET /api/notifications?unreadOnly=true&page=&size=` - JWT
+#### `GET /api/notifications?unreadOnly=true&type=&page=&size=` - JWT
 
-Query: `unreadOnly` boolean, default `false`; `page`, `size`, `sort` (default `createdAt,desc`;
-sortable: `createdAt`, `read`).
+Query: `unreadOnly` boolean (default `false`), optional `type`, `page` (default `0`), `size` (default `20`, max `100`), sorted `createdAt DESC`.
 
 Response `200 OK`: `Page<NotificationResponse>`. Statuses: `200`, `400`, `401`, `500`.
 
 #### `GET /api/notifications/unread-count` - JWT
 
-Response `200 OK`: `{ "count": 3 }`. Statuses: `200`, `401`, `500`.
+Response `200 OK`: `{ "unreadCount": 3 }`. Statuses: `200`, `401`, `500`.
+
+#### `GET /api/notifications/stream` - JWT (SSE)
+
+Server-Sent Events (`text/event-stream`) stream for real-time notifications across open tabs.
+Requires `Authorization: Bearer <accessToken>` (never pass tokens in query parameters). Response headers include `Cache-Control: no-cache`, `Connection: keep-alive`, and `X-Accel-Buffering: no`.
+
+Events emitted:
+- `connected` — `{ "unreadCount": 3 }` (sent immediately on connect)
+- `notification` — `{ "notification": <NotificationResponse>, "unreadCount": 4 }` (pushed after `POST /internal/notifications` commits)
+- `unread-count` — `{ "unreadCount": 0 }` (pushed after `PATCH /{id}/read`, `PATCH /read-all`, or deleting an unread notification)
+- Heartbeat comment (`: ping`) every 25 seconds.
+
+*Note:* Emitters are held in-memory per instance (`spring.jpa.open-in-view: false`, 5 min timeout); horizontal scaling beyond 1 replica requires Redis Pub/Sub.
+
+Statuses: `200`, `401`, `500`.
 
 #### `PATCH /api/notifications/{notificationId}/read` - JWT
 
@@ -977,7 +994,7 @@ Response `200 OK`: updated `NotificationResponse`. Statuses: `200`, `401`, `404`
 
 Marks every unread notification of the caller as read.
 
-Response `200 OK`: `{ "updated": 12 }` (`0` when nothing was unread). Statuses: `200`, `401`, `500`.
+Response `200 OK`: `{ "updatedCount": 12 }` (`0` when nothing was unread). Statuses: `200`, `401`, `500`.
 
 #### `DELETE /api/notifications/{notificationId}` - JWT
 
@@ -985,34 +1002,26 @@ Hard delete of the caller's notification. Response `204 No Content`. Statuses: `
 
 #### `POST /internal/notifications` - internal only
 
-Called by task-service and project-service after commit.
+Protected by `X-Internal-Service-Key` (`403` when missing or mismatched). Called by `task-service` and `project-service` after commit (best-effort).
 
 Request:
 
 ```json
 {
   "recipientId": "9f1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+  "actorId": "7a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
   "type": "TASK_ASSIGNED",
-  "title": "New task assigned",
-  "message": "Ada assigned you \"Draft landing page copy\"",
-  "data": {
-    "taskId": "e4f5a6b7-c8d9-4e0f-8123-456789abcdef",
-    "projectId": "c1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8",
-    "actorId": "9f1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
-  }
+  "title": "Task assigned to you",
+  "message": "You were assigned to \"Draft landing page copy\"",
+  "projectId": "c1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8",
+  "taskId": "e4f5a6b7-c8d9-4e0f-8123-456789abcdef",
+  "dedupeKey": "due-soon:e4f5a6b7-c8d9-4e0f-8123-456789abcdef:2026-02-14"
 }
 ```
 
-Rules: `title` ≤ 200 chars, `message` ≤ 1000 chars, `data` flat JSON object ≤ 4 KB, `type` must be in the
-enum. Receiver is not validated against user-service (avoids coupling); unknown recipients simply never log in.
+Rules: `title` ≤ 160 chars, `message` ≤ 500 chars, optional `dedupeKey` ≤ 160 chars (unique; duplicates return `200 OK` with the existing record idempotently). Self-notifications (`actorId == recipientId`) are skipped cleanly (`204 No Content`) except when `type == TASK_DUE_SOON`.
 
-Response `201 Created`:
-
-```json
-{ "id": "f1a2b3c4-d5e6-4f70-8192-a3b4c5d6e7f8", "createdAt": "2026-02-14T09:30:00Z" }
-```
-
-Statuses: `201`, `400`, `401`, `500`.
+Response: `201 Created` (`NotificationResponse`), `200 OK` (idempotent `dedupeKey` hit), or `204 No Content` (skipped self-notification). Statuses: `201`, `200`, `204`, `400`, `403`, `500`.
 
 ---
 

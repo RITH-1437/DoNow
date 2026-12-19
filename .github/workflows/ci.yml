@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gateway
+            dir: gateway
+          - name: auth-service
+            dir: services/auth-service
+          - name: user-service
+            dir: services/user-service
+          - name: project-service
+            dir: services/project-service
+          - name: task-service
+            dir: services/task-service
+          - name: notification-service
+            dir: services/notification-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Run Maven tests
+        working-directory: ${{ matrix.dir }}
+        run: mvn -B test
+
+  frontend:
+    name: Frontend (type-check & build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Type-check
+        working-directory: frontend
+        run: npx vue-tsc --noEmit
+      - name: Production build
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: /api
+          VITE_GOOGLE_CLIENT_ID: ""
+        run: npm run build
+
+  compose-validate:
+    name: Validate Docker Compose & Prod Nginx
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate dev docker-compose.yml
+        run: docker compose --env-file .env.example config -q
+      - name: Validate prod docker-compose.prod.yml
+        run: docker compose --env-file .env.prod.example -f docker-compose.prod.yml config -q
+      - name: Build frontend prod image and verify nginx config
+        run: |
+          docker build --target prod -t donow-frontend:ci-test ./frontend
+          docker run --rm donow-frontend:ci-test nginx -t

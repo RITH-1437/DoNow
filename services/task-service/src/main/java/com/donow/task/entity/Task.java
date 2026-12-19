@@ -38,6 +38,10 @@ public class Task {
     @Column(name = "project_id", length = 36)
     private UUID projectId;
 
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "assignee_id", length = 36)
+    private UUID assigneeId;
+
     @Column(name = "title", length = 200, nullable = false)
     private String title;
 
@@ -113,6 +117,14 @@ public class Task {
 
     public void setProjectId(UUID projectId) {
         this.projectId = projectId;
+    }
+
+    public UUID getAssigneeId() {
+        return assigneeId;
+    }
+
+    public void setAssigneeId(UUID assigneeId) {
+        this.assigneeId = assigneeId;
     }
 
     public String getTitle() {

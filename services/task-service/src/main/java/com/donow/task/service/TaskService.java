@@ -9,19 +9,28 @@ import com.donow.task.entity.TaskStatus;
 import com.donow.task.exception.BadRequestException;
 import com.donow.task.exception.ResourceNotFoundException;
 import com.donow.task.repository.TaskRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
 public class TaskService {
 
-    private final TaskRepository repository;
+    private static final Logger log = LoggerFactory.getLogger(TaskService.class);
 
-    public TaskService(TaskRepository repository) {
+    private final TaskRepository repository;
+    private final TaskEventPublisher eventPublisher;
+
+    public TaskService(TaskRepository repository, TaskEventPublisher eventPublisher) {
         this.repository = repository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -54,7 +63,14 @@ public class TaskService {
                 request.status() == null ? TaskStatus.TODO : request.status(),
                 request.priority() == null ? TaskPriority.MEDIUM : request.priority(),
                 request.dueDate());
-        return TaskView.from(repository.save(task));
+        task.setAssigneeId(request.assigneeId());
+
+        Task saved = repository.save(task);
+        if (saved.getAssigneeId() != null && !saved.getAssigneeId().equals(userId)) {
+            afterCommit(() -> eventPublisher.publishTaskAssigned(
+                    saved.getAssigneeId(), userId, saved.getId(), saved.getProjectId(), saved.getTitle()));
+        }
+        return TaskView.from(saved);
     }
 
     @Transactional
@@ -62,39 +78,80 @@ public class TaskService {
         Task task = repository.findByIdAndOwnerId(taskId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
 
+        UUID previousAssignee = task.getAssigneeId();
+        boolean detailsChanged = false;
+
         if (request.title() != null) {
             String trimmed = request.title().trim();
             if (trimmed.isEmpty()) {
                 throw new BadRequestException("Task title must not be blank");
             }
-            task.setTitle(trimmed);
+            if (!trimmed.equals(task.getTitle())) {
+                task.setTitle(trimmed);
+                detailsChanged = true;
+            }
         }
         if (request.description() != null) {
-            task.setDescription(normalizeOptional(request.description()));
+            String nextDesc = normalizeOptional(request.description());
+            if (!Objects.equals(nextDesc, task.getDescription())) {
+                task.setDescription(nextDesc);
+                detailsChanged = true;
+            }
         }
         if (Boolean.TRUE.equals(request.clearProject())) {
-            task.setProjectId(null);
-        } else if (request.projectId() != null) {
+            if (task.getProjectId() != null) {
+                task.setProjectId(null);
+                detailsChanged = true;
+            }
+        } else if (request.projectId() != null && !request.projectId().equals(task.getProjectId())) {
             task.setProjectId(request.projectId());
+            detailsChanged = true;
         }
-        if (request.status() != null) {
+        if (request.assigneeId() != null) {
+            task.setAssigneeId(request.assigneeId());
+        }
+        if (request.status() != null && request.status() != task.getStatus()) {
             task.setStatus(request.status());
+            detailsChanged = true;
         }
-        if (request.priority() != null) {
+        if (request.priority() != null && request.priority() != task.getPriority()) {
             task.setPriority(request.priority());
+            detailsChanged = true;
         }
-        if (request.dueDate() != null) {
+        if (request.dueDate() != null && !request.dueDate().equals(task.getDueDate())) {
             task.setDueDate(request.dueDate());
+            detailsChanged = true;
         }
-        return TaskView.from(repository.save(task));
+
+        Task saved = repository.save(task);
+        UUID newAssignee = saved.getAssigneeId();
+        boolean reassigned = newAssignee != null && !Objects.equals(previousAssignee, newAssignee);
+
+        if (reassigned && !newAssignee.equals(userId)) {
+            afterCommit(() -> eventPublisher.publishTaskAssigned(
+                    newAssignee, userId, saved.getId(), saved.getProjectId(), saved.getTitle()));
+        } else if (detailsChanged && newAssignee != null && !newAssignee.equals(userId)) {
+            afterCommit(() -> eventPublisher.publishTaskUpdated(
+                    newAssignee, userId, saved.getId(), saved.getProjectId(), saved.getTitle(), "was updated"));
+        }
+
+        return TaskView.from(saved);
     }
 
     @Transactional
     public TaskView updateStatus(UUID userId, UUID taskId, TaskStatus status) {
         Task task = repository.findByIdAndOwnerId(taskId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
+        boolean changed = task.getStatus() != status;
         task.setStatus(status);
-        return TaskView.from(repository.save(task));
+        Task saved = repository.save(task);
+
+        if (changed && saved.getAssigneeId() != null && !saved.getAssigneeId().equals(userId)) {
+            afterCommit(() -> eventPublisher.publishTaskUpdated(
+                    saved.getAssigneeId(), userId, saved.getId(), saved.getProjectId(), saved.getTitle(),
+                    "moved to " + status.name()));
+        }
+        return TaskView.from(saved);
     }
 
     @Transactional
@@ -102,6 +159,26 @@ public class TaskService {
         Task task = repository.findByIdAndOwnerId(taskId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
         repository.delete(task);
+    }
+
+    private void afterCommit(Runnable action) {
+        Runnable safeAction = () -> {
+            try {
+                action.run();
+            } catch (Exception ex) {
+                log.warn("Best-effort task notification callback failed: {}", ex.getMessage());
+            }
+        };
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    safeAction.run();
+                }
+            });
+        } else {
+            safeAction.run();
+        }
     }
 
     private static String normalizeOptional(String value) {

@@ -40,7 +40,7 @@ type RetryableRequest = InternalAxiosRequestConfig & { _retry?: boolean }
 
 let refreshPromise: Promise<string> | null = null
 
-async function refreshAccessToken(): Promise<string> {
+export async function refreshAccessToken(): Promise<string> {
   if (!refreshPromise) {
     const refreshToken = getRefreshToken()
     if (!refreshToken) {

@@ -29,6 +29,10 @@ services:
       SERVER_PORT: ${GATEWAY_PORT}
       JWT_SECRET: ${JWT_SECRET}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      RATE_LIMIT_AUTH_ENABLED: ${RATE_LIMIT_AUTH_ENABLED:-true}
+      RATE_LIMIT_AUTH_MAX_REQUESTS: ${RATE_LIMIT_AUTH_MAX_REQUESTS:-20}
+      RATE_LIMIT_AUTH_WINDOW_SECONDS: ${RATE_LIMIT_AUTH_WINDOW_SECONDS:-60}
+      RATE_LIMIT_AUTH_TRUST_PROXY: ${RATE_LIMIT_AUTH_TRUST_PROXY:-false}
       AUTH_SERVICE_URL: http://auth-service:${AUTH_SERVICE_PORT:-1438}
       USER_SERVICE_URL: http://user-service:${USER_SERVICE_PORT:-1439}
       PROJECT_SERVICE_URL: http://project-service:${PROJECT_SERVICE_PORT:-1440}
@@ -96,6 +100,7 @@ services:
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-local-dev-internal-key-change-me-32chars}
+      NOTIFICATION_SERVICE_URL: http://notification-service:${NOTIFICATION_SERVICE_PORT:-1442}
     depends_on:
       mysql:
         condition: service_healthy
@@ -114,6 +119,7 @@ services:
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-local-dev-internal-key-change-me-32chars}
+      NOTIFICATION_SERVICE_URL: http://notification-service:${NOTIFICATION_SERVICE_PORT:-1442}
     depends_on:
       mysql:
         condition: service_healthy
@@ -141,6 +147,7 @@ services:
   frontend:
     build:
       context: ./frontend
+      target: dev
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL}
         VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}

@@ -23,12 +23,14 @@ import AvatarBadge from '@/components/AvatarBadge.vue'
 import { useClickOutside } from '@/composables/useClickOutside'
 import { useTheme } from '@/composables/useTheme'
 import { useAuthStore } from '@/stores/auth'
+import { useNotificationStore } from '@/stores/notification'
 import { usePreviewStore } from '@/stores/preview'
 import { useUserStore } from '@/stores/user'
 
 const auth = useAuthStore()
 const users = useUserStore()
 const preview = usePreviewStore()
+const notifications = useNotificationStore()
 const route = useRoute()
 const router = useRouter()
 const { isDark, toggle: toggleTheme } = useTheme()
@@ -55,7 +57,8 @@ const email = computed(
   () => users.profile?.email || auth.user?.email || auth.account?.email || '',
 )
 const avatarUrl = computed(() => users.profile?.avatarUrl ?? null)
-const unreadCount = computed(() => preview.unreadCount)
+const unreadCount = computed(() => notifications.unreadCount)
+const unreadBadge = computed(() => (unreadCount.value > 99 ? '99+' : String(unreadCount.value)))
 const pageTitle = computed(() => route.meta.title ?? 'Overview')
 
 onMounted(() => {
@@ -63,6 +66,7 @@ onMounted(() => {
     users.fetchProfile().catch(() => undefined)
   }
   preview.loadWorkspace().catch(() => undefined)
+  notifications.startPolling()
   try {
     collapsed.value = localStorage.getItem('donow.sidebar') === 'collapsed'
   } catch {
@@ -72,6 +76,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  notifications.stopPolling()
   window.removeEventListener('keydown', onShortcut)
 })
 
@@ -152,7 +157,7 @@ async function handleLogout(): Promise<void> {
             v-if="item.showUnread && unreadCount > 0"
             class="nav-badge tabular"
           >
-            {{ unreadCount }}
+            {{ unreadBadge }}
           </span>
         </RouterLink>
       </nav>
@@ -222,7 +227,7 @@ async function handleLogout(): Promise<void> {
             title="Notifications"
           >
             <Bell :size="19" />
-            <span v-if="unreadCount > 0" class="notification-dot tabular">{{ unreadCount }}</span>
+            <span v-if="unreadCount > 0" class="notification-dot tabular">{{ unreadBadge }}</span>
           </RouterLink>
 
           <button

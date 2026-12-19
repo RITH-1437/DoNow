@@ -16,6 +16,7 @@ public record UpdateTaskRequest(
 
         UUID projectId,
         Boolean clearProject,
+        UUID assigneeId,
         TaskStatus status,
         TaskPriority priority,
         Instant dueDate) {

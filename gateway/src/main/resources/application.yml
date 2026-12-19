@@ -80,6 +80,13 @@ spring:
 jwt:
   secret: "${JWT_SECRET:local-dev-secret-change-me-please-min-32-chars}"
 
+rate-limit:
+  auth:
+    enabled: ${RATE_LIMIT_AUTH_ENABLED:true}
+    max-requests: ${RATE_LIMIT_AUTH_MAX_REQUESTS:20}
+    window-seconds: ${RATE_LIMIT_AUTH_WINDOW_SECONDS:60}
+    trust-proxy: ${RATE_LIMIT_AUTH_TRUST_PROXY:false}
+
 springdoc:
   api-docs:
     path: /v3/api-docs
