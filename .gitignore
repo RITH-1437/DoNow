@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 !.env.prod.example
+!.env.bot.local.example
 
 # Java / Maven
 target/
@@ -29,3 +30,5 @@ Thumbs.db
 
 secrets/*
 .pem
+# Python bytecode
+__pycache__/

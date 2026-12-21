@@ -1,0 +1,50 @@
+# systemd unit for the DoNow Telegram mini bot (EC2, Amazon Linux 2023).
+#
+# Install:
+#   sudo cp scripts/donow-mini-bot.service /etc/systemd/system/
+#   # adjust User / paths below if the repo is not at /home/ec2-user/DoNow
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now donow-mini-bot
+#   journalctl -u donow-mini-bot -f
+#
+# Settings come from /home/ec2-user/DoNow/scripts/.env.bot.local (chmod 600)
+# with MYSQL_MODE=prod.
+
+[Unit]
+Description=DoNow Telegram mini bot (read-only)
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+User=ec2-user
+# docker exec needs access to /var/run/docker.sock
+SupplementaryGroups=docker
+WorkingDirectory=/home/ec2-user/DoNow
+Environment=PYTHONUNBUFFERED=1
+Environment=BOT_ENV_FILE=/home/ec2-user/DoNow/scripts/.env.bot.local
+ExecStart=/usr/bin/python3 /home/ec2-user/DoNow/scripts/donow-mini-bot.py
+Restart=always
+RestartSec=10
+# A config error (exit 2: bad token / missing chat id) should not restart-loop.
+RestartPreventExitStatus=2
+
+# Resource caps for a t3.micro (the bot itself uses ~15 MB). The CPU cap also
+# throttles the `docker exec` + mysql client each command spawns, and 20% made
+# replies visibly slow; the bot is idle between commands, so 50% costs nothing.
+MemoryMax=64M
+CPUQuota=50%
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
