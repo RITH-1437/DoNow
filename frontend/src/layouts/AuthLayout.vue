@@ -126,25 +126,6 @@ const chips = [
   transition: background-color 0.2s ease;
 }
 
-.auth-shell::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background-image: url('/images/bg.png');
-  background-position: center;
-  background-size: min(92vw, 1360px) auto;
-  background-repeat: no-repeat;
-  opacity: 0.16;
-  pointer-events: none;
-  transition: opacity 0.2s ease, filter 0.2s ease;
-}
-
-.auth-shell.is-dark::before {
-  opacity: 0.11;
-  filter: brightness(0) invert(1);
-}
-
 .auth-aside {
   position: relative;
   display: none;
