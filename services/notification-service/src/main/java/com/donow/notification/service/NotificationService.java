@@ -141,10 +141,9 @@ public class NotificationService {
             Notification saved = repository.save(entity);
             NotificationResponse dto = NotificationResponse.from(saved);
             long unread = repository.countByRecipientIdAndReadFalse(saved.getRecipientId());
-            afterCommit(() -> {
-                streamService.pushNotification(saved.getRecipientId(), dto, unread);
-                telegramNotifier.sendNotification(dto);
-            });
+            // Separate callbacks: a failed browser push must not cost the group its alert.
+            afterCommit(() -> telegramNotifier.sendNotification(dto));
+            afterCommit(() -> streamService.pushNotification(saved.getRecipientId(), dto, unread));
             return new CreateResult(dto, true, false);
         } catch (DataIntegrityViolationException ex) {
             if (dedupeKey != null) {
@@ -162,7 +161,7 @@ public class NotificationService {
             try {
                 action.run();
             } catch (Exception ex) {
-                log.warn("Best-effort SSE push failed: {}", ex.getMessage());
+                log.warn("Best-effort notification push failed: {}", ex.getMessage());
             }
         };
         if (TransactionSynchronizationManager.isActualTransactionActive()) {

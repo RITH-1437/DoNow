@@ -5,8 +5,10 @@ import com.donow.notification.entity.NotificationType;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -17,18 +19,21 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Best-effort Telegram Bot API sender ({@code sendMessage}).
+ * Alerts the configured Telegram group about every notification ({@code sendMessage}).
  *
  * <p>Disabled automatically when {@code TELEGRAM_BOT_TOKEN} or {@code TELEGRAM_CHAT_ID} is blank.
- * Never logs the bot token and never throws on delivery errors.
+ * Never logs the bot token and never throws on delivery errors. Failed sends are retried, but
+ * the queue lives in memory: alerts still waiting when the service stops can be lost.
  *
  * <p>Notifications are sent from a single background thread: a Telegram round trip
  * (often 0.3–1.5 s) must not hold up the internal request from task-service, which
@@ -39,7 +44,8 @@ public class TelegramNotifier {
 
     private static final Logger log = LoggerFactory.getLogger(TelegramNotifier.class);
     private static final String TELEGRAM_API_BASE = "https://api.telegram.org";
-    private static final int QUEUE_CAPACITY = 200;
+    private static final int QUEUE_CAPACITY = 1_000;
+    private static final int MAX_ATTEMPTS = 5;
     /** Telegram allows about one message per second in a chat (20 a minute in groups). */
     private static final long MIN_GAP_NANOS = TimeUnit.MILLISECONDS.toNanos(1_100);
     private static final int MAX_RETRY_AFTER_SECONDS = 60;
@@ -79,16 +85,22 @@ public class TelegramNotifier {
     private final String botToken;
     private final String chatId;
     private final ThreadPoolExecutor executor;
+    private final LongConsumer sleeper;
     private long lastQueuedSendNanos; // only touched by the executor thread
 
+    @Autowired
     public TelegramNotifier(
             RestClient.Builder builder,
             @Value("${telegram.bot-token:}") String botToken,
             @Value("${telegram.chat-id:}") String chatId) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(2_000);
-        requestFactory.setReadTimeout(3_000);
-        this.restClient = builder.baseUrl(TELEGRAM_API_BASE).requestFactory(requestFactory).build();
+        this(builder.baseUrl(TELEGRAM_API_BASE).requestFactory(requestFactory()).build(),
+                botToken, chatId, TelegramNotifier::sleep);
+    }
+
+    /** For tests: takes a ready client and a stand-in for sleeping (milliseconds). */
+    TelegramNotifier(RestClient restClient, String botToken, String chatId, LongConsumer sleeper) {
+        this.restClient = restClient;
+        this.sleeper = sleeper;
         this.botToken = botToken == null ? "" : botToken.trim();
         this.chatId = chatId == null ? "" : chatId.trim();
         // One sender thread keeps messages in order; a full queue drops new ones.
@@ -106,20 +118,27 @@ public class TelegramNotifier {
         }
     }
 
+    private static ClientHttpRequestFactory requestFactory() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(2_000);
+        factory.setReadTimeout(5_000);
+        return factory;
+    }
+
     public boolean isConfigured() {
         return !botToken.isEmpty() && !chatId.isEmpty();
     }
 
-    /** Queues the notification and returns at once; delivery is best-effort. */
+    /** Queues the alert and returns at once; the background thread delivers it, with retries. */
     public void sendNotification(NotificationResponse notification) {
         if (!isConfigured() || notification == null) {
             return;
         }
         String text = formatNotification(notification);
         try {
-            executor.execute(() -> sendQueued(text));
+            executor.execute(() -> sendQueued(notification.id(), text));
         } catch (RejectedExecutionException ex) {
-            log.warn("Telegram queue full or shut down, notification {} not sent", notification.id());
+            log.error("Telegram queue full or shut down, notification {} not sent", notification.id());
         }
     }
 
@@ -148,34 +167,50 @@ public class TelegramNotifier {
 
     /** Sends now, on the calling thread, with no retry. */
     public boolean sendMessage(String htmlText) {
-        return deliver(htmlText) == 0;
+        return deliver(htmlText).outcome() == Outcome.SENT;
     }
 
     /**
-     * Background path: spaces messages out to stay under Telegram's per-chat limit,
-     * and on 429 waits the {@code retry_after} Telegram asks for, then retries once.
+     * Background path: spaces messages out to stay under Telegram's per-chat limit and
+     * retries until the alert is delivered, Telegram refuses it for good, or
+     * {@link #MAX_ATTEMPTS} is reached. A retry after a read timeout can post a duplicate,
+     * which is preferred over losing the alert.
      */
-    private void sendQueued(String htmlText) {
+    private void sendQueued(UUID notificationId, String htmlText) {
         long wait = lastQueuedSendNanos + MIN_GAP_NANOS - System.nanoTime();
         if (lastQueuedSendNanos != 0 && wait > 0) {
-            sleep(TimeUnit.NANOSECONDS.toMillis(wait));
+            sleeper.accept(TimeUnit.NANOSECONDS.toMillis(wait));
         }
-        long retryAfter = deliver(htmlText);
-        if (retryAfter > 0 && retryAfter <= MAX_RETRY_AFTER_SECONDS) {
-            log.info("Telegram rate limit hit, retrying in {}s", retryAfter);
-            sleep(TimeUnit.SECONDS.toMillis(retryAfter));
-            retryAfter = deliver(htmlText);
+        Delivery delivery = deliver(htmlText);
+        for (int attempt = 1; delivery.outcome() == Outcome.RETRY && attempt < MAX_ATTEMPTS; attempt++) {
+            long seconds = delivery.retryAfterSeconds() > 0
+                    ? Math.min(delivery.retryAfterSeconds(), MAX_RETRY_AFTER_SECONDS)
+                    : 1L << attempt; // 2, 4, 8, 16 s
+            log.info("Telegram alert {} not sent yet, retrying in {}s", notificationId, seconds);
+            sleeper.accept(TimeUnit.SECONDS.toMillis(seconds));
+            if (Thread.currentThread().isInterrupted()) {
+                break; // shutting down
+            }
+            delivery = deliver(htmlText);
         }
-        if (retryAfter > 0) {
-            log.warn("Telegram rate limit, notification dropped (retry_after={}s)", retryAfter);
+        if (delivery.outcome() != Outcome.SENT) {
+            log.error("Telegram alert for notification {} was not delivered", notificationId);
         }
         lastQueuedSendNanos = System.nanoTime();
     }
 
-    /** @return 0 when sent, the 429 {@code retry_after} seconds when rate limited, -1 on other failures */
-    private long deliver(String htmlText) {
+    private enum Outcome { SENT, RETRY, REJECTED }
+
+    /** {@code retryAfterSeconds} is 0 unless Telegram asked for a specific wait. */
+    private record Delivery(Outcome outcome, long retryAfterSeconds) {
+        static final Delivery SENT = new Delivery(Outcome.SENT, 0);
+        static final Delivery RETRY = new Delivery(Outcome.RETRY, 0);
+        static final Delivery REJECTED = new Delivery(Outcome.REJECTED, 0);
+    }
+
+    private Delivery deliver(String htmlText) {
         if (!isConfigured() || htmlText == null || htmlText.isBlank()) {
-            return -1;
+            return Delivery.REJECTED;
         }
         Map<String, Object> body = Map.of(
                 "chat_id", chatId,
@@ -189,20 +224,20 @@ public class TelegramNotifier {
                     .body(body)
                     .retrieve()
                     .toBodilessEntity();
-            return 0;
+            return Delivery.SENT;
         } catch (RestClientResponseException ex) {
             // Telegram's error body never contains the token; the URI does, so it is never logged.
             String response = ex.getResponseBodyAsString();
             if (ex.getStatusCode().value() == 429) {
-                return retryAfterSeconds(response);
+                return new Delivery(Outcome.RETRY, retryAfterSeconds(response));
             }
             Matcher description = DESCRIPTION.matcher(response);
             log.warn("Telegram rejected the message: HTTP {} {}", ex.getStatusCode().value(),
                     description.find() ? description.group(1) : "");
-            return -1;
+            return ex.getStatusCode().is5xxServerError() ? Delivery.RETRY : Delivery.REJECTED;
         } catch (Exception ex) {
-            log.warn("Best-effort Telegram delivery failed: {}", ex.getClass().getSimpleName());
-            return -1;
+            log.warn("Telegram delivery attempt failed: {}", ex.getClass().getSimpleName());
+            return Delivery.RETRY;
         }
     }
 

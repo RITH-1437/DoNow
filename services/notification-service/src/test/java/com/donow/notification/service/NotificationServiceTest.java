@@ -23,6 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -64,6 +66,20 @@ class NotificationServiceTest {
         assertThat(created.skipped()).isFalse();
         assertThat(created.created()).isTrue();
         assertThat(created.notification().type()).isEqualTo(NotificationType.TASK_DUE_SOON);
+    }
+
+    @Test
+    void everyNotificationTypeAlertsTheGroupEvenWhenBrowserPushFails() {
+        doThrow(new IllegalStateException("stream closed"))
+                .when(streamService).pushNotification(any(), any(), anyLong());
+
+        for (NotificationType type : NotificationType.values()) {
+            NotificationResponse created = service.createInternal(new CreateNotificationRequest(
+                    UUID.randomUUID(), UUID.randomUUID(), type, "Title", "Message",
+                    null, null, null)).notification();
+
+            verify(telegramNotifier).sendNotification(created);
+        }
     }
 
     @Test

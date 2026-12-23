@@ -1021,6 +1021,8 @@ Request:
 
 Rules: `title` ≤ 160 chars, `message` ≤ 500 chars, optional `dedupeKey` ≤ 160 chars (unique; duplicates return `200 OK` with the existing record idempotently). Self-notifications (`actorId == recipientId`) are skipped cleanly (`204 No Content`) except when `type == TASK_DUE_SOON`.
 
+Every notification created here, of any type, also alerts the Telegram group in `TELEGRAM_CHAT_ID` (when the bot is configured). Alerts are queued in memory after commit and sent in the background: network errors, `5xx` and `429` are retried up to 5 attempts, other Telegram `4xx` are logged and not retried. Idempotent hits and skipped self-notifications do not alert.
+
 Response: `201 Created` (`NotificationResponse`), `200 OK` (idempotent `dedupeKey` hit), or `204 No Content` (skipped self-notification). Statuses: `201`, `200`, `204`, `400`, `403`, `500`.
 
 ---
